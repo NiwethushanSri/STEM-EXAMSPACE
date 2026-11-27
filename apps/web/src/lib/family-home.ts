@@ -36,7 +36,7 @@ export function familyHome(
     if (!r.exam || LEFT_OUT.includes(r.status)) continue;
     exams.push({
       bookingId: r.id,
-      childName: firstNames ? (firstNames.get(r.student_id) ?? "Your child") : null,
+      childName: firstNames ? (firstNames.get(r.student_id) ?? "your child") : null,
       examTitle: r.exam.title,
       startsAt: r.exam.starts_at,
       sitting: r.sitting,

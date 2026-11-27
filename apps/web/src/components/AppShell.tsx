@@ -48,6 +48,7 @@ const roleNav: Record<string, { name: string; items: NavItem[] }> = {
     items: [
       { href: "/student", label: "Home" },
       { href: "/account/bookings", label: "My bookings" },
+      { href: "/account/results", label: "Results" },
       { href: "/exams", label: "Book an exam" },
     ],
   },
@@ -56,6 +57,7 @@ const roleNav: Record<string, { name: string; items: NavItem[] }> = {
     items: [
       { href: "/parent", label: "Home" },
       { href: "/account/bookings", label: "My bookings" },
+      { href: "/account/results", label: "Results" },
       { href: "/exams", label: "Book an exam" },
     ],
   },
@@ -101,7 +103,7 @@ const roleNav: Record<string, { name: string; items: NavItem[] }> = {
       { href: "/admin/accounts", label: "Accounts" },
       { href: "/admin/exams", label: "Exams" },
       { href: "/admin/venues", label: "Venues" },
-      { href: "/admin/results", label: "Results sheets" },
+      { href: "/admin/results", label: "Results" },
       { href: "/admin/bookings", label: "Bookings & payments" },
       { href: "/admin/finance", label: "Finance" },
       { href: "/admin/papers", label: "Paper allocation" },

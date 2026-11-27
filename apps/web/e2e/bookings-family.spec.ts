@@ -222,7 +222,7 @@ test("parent_books_for_child_and_cancels_unpaid_booking", async ({ page }) => {
   await link(parent.id, kid.id);
   await link(parent.id, kid2.id);
   await signInUI(page, parent.email, parent.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   await expect(page.getByRole("link", { name: "My bookings" })).toBeVisible();
   await filtered(page);
   await page.getByTestId("exam-row").getByRole("link", { name: "Book" }).click();
@@ -286,7 +286,7 @@ test("external_return_path_is_ignored_at_login", async ({ page }) => {
   await page.getByLabel("Email or index number").fill(me.email);
   await page.getByLabel("Password", { exact: true }).fill(me.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
 });
 
 test("fully_booked_exam_shows_message", async ({ page }) => {
@@ -294,7 +294,7 @@ test("fully_booked_exam_shows_message", async ({ page }) => {
   const me = await student("Late");
   const other = await student("Early");
   await signInUI(page, me.email, me.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   // The last seat goes while the page is open: the action says the centre is full.
   await page.goto(`/exams/${exam}/book`);
   await expect(page.getByRole("button", { name: "Confirm booking" })).toBeVisible();
@@ -315,7 +315,7 @@ test("family_books_home_sitting", async ({ page }) => {
   await insertBooking(exam, other.id, "paid");
   const me = await student("Homer");
   await signInUI(page, me.email, me.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   await filtered(page);
   const row = page.getByTestId("exam-row");
   await expect(row).toContainText("At the centre or at home");
@@ -338,7 +338,7 @@ test("family_books_home_sitting", async ({ page }) => {
   const late = await student("Latecomer");
   await page.context().clearCookies();
   await signInUI(page, late.email, late.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   await page.goto(`/exams/${exam}/book`);
   await expect(page.getByLabel("At the centre")).toBeDisabled();
   await expect(page.getByTestId("centres-full")).toHaveText("The centre is full. Choose At home.");
@@ -364,7 +364,7 @@ test("both_exam_with_every_centre_full_says_choose_at_home", async ({ page }) =>
   await insertBooking(exam, b.id, "paid", 1500, { centre: 1 });
   const me = await student("Lastone");
   await signInUI(page, me.email, me.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   await page.goto(`/exams/${exam}/book`);
   await expect(page.getByLabel("At the centre")).toBeDisabled();
   await expect(page.getByTestId("centres-full")).toHaveText("All centres are full. Choose At home.");
@@ -392,7 +392,7 @@ test("family_picks_a_centre", async ({ page }) => {
   const kid = await student("Chooser");
   await link(parent.id, kid.id);
   await signInUI(page, parent.email, parent.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
 
   // The timetable lists each centre with its seats.
   await filtered(page);
@@ -428,7 +428,7 @@ test("paid_booking_can_request_cancellation", async ({ page }) => {
   await link(parent.id, kid.id);
   await insertBooking(exam, kid.id, "paid");
   await signInUI(page, parent.email, parent.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   await page.goto("/account/bookings");
   const row = page.getByTestId("booking-row");
   await expect(row).toContainText("Paid");
@@ -448,7 +448,7 @@ test("bookings_are_private_to_the_family", async ({ page }) => {
   const kid = await student("Hidden");
   await insertBooking(exam, kid.id, "paid");
   await signInUI(page, stranger.email, stranger.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   await page.goto("/account/bookings");
   await expect(page.getByTestId("booking-row")).toHaveCount(0);
   await expect(page.getByText("No upcoming bookings.")).toBeVisible();
@@ -459,7 +459,7 @@ test("no_cancel_buttons_once_the_exam_has_started", async ({ page }) => {
   const me = await student("Started");
   await insertBooking(exam, me.id, "paid");
   await signInUI(page, me.email, me.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   await page.goto("/account/bookings");
   await expect(page.getByTestId("booking-row")).toContainText("Paid");
   await expect(page.getByRole("button", { name: /Cancel booking|Request cancellation/ })).toHaveCount(0);
@@ -470,7 +470,7 @@ test("too_many_unpaid_bookings_message_comes_through_the_action", async ({ page 
   for (const n of [11, 12, 13]) await insertBooking(await makeExam({ starts: inDays(n + 20) }), me.id, "awaiting_payment");
   const fourth = await makeExam({ starts: inDays(50) });
   await signInUI(page, me.email, me.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   await page.goto(`/exams/${fourth}/book`);
   await page.getByRole("button", { name: "Confirm booking" }).click();
   await expect(page.locator("main [role=alert]")).toHaveText("You have 3 unpaid bookings. Pay or cancel one before booking another.");
@@ -498,7 +498,7 @@ test("cancelled_exam_still_shows_its_subject_to_the_family", async ({ page }) =>
   const { error } = await svc().from("exams").update({ status: "cancelled" }).eq("id", exam);
   if (error) throw new Error(`exam cancel failed: ${error.message}`);
   await signInUI(page, me.email, me.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   await page.goto("/account/bookings");
   const row = page.getByTestId("booking-row");
   await expect(row).toContainText(SUBJECT);
