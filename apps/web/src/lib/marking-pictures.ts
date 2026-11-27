@@ -19,7 +19,7 @@ const obj = (v: unknown): Obj | null => (v && typeof v === "object" && !Array.is
 /** The links of a success answer by page id, each put on this site's Supabase address (the function may sign with an
  * address only it can reach, as the local stack's does). A link that is not a signed script-pages link is left out.
  * Null when the answer is not one. */
-function linksOf(data: unknown): Record<string, string> | null {
+export function linksOf(data: unknown): Record<string, string> | null {
   const d = obj(data);
   if (d?.ok !== true || !Array.isArray(d.urls)) return null;
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -42,7 +42,7 @@ function linksOf(data: unknown): Record<string, string> | null {
 
 /** The refusal of a failed call: its code (ours, or the gateway's status alone) and its HTTP status, or no status for
  * a call that never got an answer (no connection). */
-async function refusalOf(error: unknown): Promise<{ ok: false; code: string; status: number | null }> {
+export async function refusalOf(error: unknown): Promise<{ ok: false; code: string; status: number | null }> {
   // Duck-typed, as callFunction in @stem/shared does: the response is the error's context for an HTTP answer.
   const ctx = obj(error)?.context as { status?: unknown; json?: unknown } | undefined;
   if (!ctx || typeof ctx.status !== "number" || typeof ctx.json !== "function") return { ok: false, code: "internal", status: null };

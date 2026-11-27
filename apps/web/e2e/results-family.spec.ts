@@ -1,0 +1,221 @@
+import { expect, test, type Page } from "@playwright/test";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { ANON_KEY, SUPABASE_URL, createAccount, signInUI, svc, type TestAccount } from "./admin";
+import { makeLead, nextAs, seedMarkingExam, type Login } from "./marking";
+import { noSidewaysScroll } from "./scripts";
+
+// What families read (Phase 4A Task 7): a parent of two children reads their published results and the annotated script,
+// downloads the statement, and is told nothing of anyone else. Serial, against the local stack.
+//
+// Published results are frozen by the database (result_versions refuses every update and delete, the owner included, and
+// results name their exam, booking, script and student), so this spec cannot remove what it makes: the exams, scripts,
+// bookings and accounts stay in the local database. It therefore runs only when E2E_RESULTS_LEAVES_ROWS=1 says that is
+// wanted.
+test.skip(process.env.E2E_RESULTS_LEAVES_ROWS !== "1", "publishes results, which the database never lets go of: set E2E_RESULTS_LEAVES_ROWS=1");
+test.describe.configure({ mode: "serial" });
+
+const LEAD_NOTE = `LEADNOTE-${crypto.randomUUID().slice(0, 8)}`;
+const REASON = `REASON-${crypto.randomUUID().slice(0, 8)}`;
+const GRADES = [{ grade: "A", min_mark: 18 }, { grade: "B", min_mark: 10 }, { grade: "C", min_mark: 0 }];
+/** The paper has three questions out of 5, 4 and 15. null is "No response". */
+const MARKS: (number | null)[][] = [[5, null, 12], [5, 4, 8], [4, 3, 10], [3, 3, 9], [2, 2, 5]];
+
+async function as<T>(who: Login, fn: (c: SupabaseClient) => Promise<T>): Promise<T> {
+  const client = createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  const r = await client.auth.signInWithPassword({ email: who.email, password: who.password });
+  if (r.error) throw new Error(`sign-in failed: ${r.error.message}`);
+  try {
+    return await fn(client);
+  } finally {
+    await client.auth.signOut();
+  }
+}
+async function call(who: Login, fn: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  return as(who, async (c) => {
+    const r = await c.rpc(fn, args);
+    if (r.error || r.data?.ok !== true) throw new Error(`${fn} failed: ${r.error?.message ?? JSON.stringify(r.data)}`);
+    return r.data as Record<string, unknown>;
+  });
+}
+
+/** The marker takes the next script and submits marks for its three questions (null: No response), with a tick on the
+ * first page, a note written on the page, and a private note to the lead marker. */
+async function mark(marker: Login, examId: string, marks: (number | null)[]): Promise<string> {
+  const unitId = await nextAs(marker, examId);
+  await as(marker, async (c) => {
+    const opened = await c.rpc("marking_unit_open", { p_unit: unitId });
+    const o = opened.data as { marking: { id: string; rev: number }; structure: { questions: { id: string; parent_id: string | null }[] }; pages: { page_id: string }[] };
+    const parents = new Set(o.structure.questions.flatMap((q) => (q.parent_id ? [q.parent_id] : [])));
+    const leaves = o.structure.questions.filter((q) => !parents.has(q.id));
+    const ops: Record<string, unknown>[] = leaves.map((q, i) => ({ op: "mark", question_id: q.id, mark: marks[i], na: marks[i] === null }));
+    ops.push({ op: "ann_put", id: crypto.randomUUID(), page_id: o.pages[0].page_id, kind: "tick", x: 0.3, y: 0.2, question_id: leaves[0].id });
+    ops.push({ op: "ann_put", id: crypto.randomUUID(), page_id: o.pages[1].page_id, kind: "text", x: 0.4, y: 0.3, text: "Well set out" });
+    ops.push({ op: "note", text: LEAD_NOTE });
+    const saved = await c.rpc("marking_save", { p_marking: o.marking.id, p_rev: o.marking.rev, p_ops: ops });
+    if (saved.error || saved.data?.ok !== true) throw new Error(`marking_save failed: ${saved.error?.message ?? JSON.stringify(saved.data)}`);
+    const sent = await c.rpc("marking_submit", { p_marking: o.marking.id, p_rev: saved.data.rev });
+    if (sent.error || sent.data?.ok !== true) throw new Error(`marking_submit failed: ${sent.error?.message ?? JSON.stringify(sent.data)}`);
+  });
+  return unitId;
+}
+
+/** The lead marker changes the marks of some questions of a submitted piece (by position among the questions), with a
+ * reason: those questions then read "Changed on review". */
+async function review(lead: Login, unitId: string, changes: Record<number, number>): Promise<void> {
+  await as(lead, async (c) => {
+    const opened = await c.rpc("marking_unit_open", { p_unit: unitId });
+    const o = opened.data as { ok?: boolean; marking: { id: string; rev: number }; structure: { questions: { id: string; parent_id: string | null }[] } };
+    if (o?.ok !== true) throw new Error(`marking_unit_open failed: ${JSON.stringify(opened.data ?? opened.error)}`);
+    const parents = new Set(o.structure.questions.flatMap((q) => (q.parent_id ? [q.parent_id] : [])));
+    const leaves = o.structure.questions.filter((q) => !parents.has(q.id));
+    const ops = Object.entries(changes).map(([i, mark]) => ({ op: "mark", question_id: leaves[Number(i)].id, mark, na: false }));
+    const saved = await c.rpc("marking_save", { p_marking: o.marking.id, p_rev: o.marking.rev, p_ops: ops, p_reason: REASON });
+    if (saved.error || saved.data?.ok !== true) throw new Error(`marking_save failed: ${saved.error?.message ?? JSON.stringify(saved.data)}`);
+  });
+}
+
+type Exam = { examId: string; title: string; admin: Login; students: { firstName: string; lastName: string; indexNumber: string }[]; studentIds: string[]; units: string[] };
+
+/** An exam with `n` marked scripts, approved, prepared with grade boundaries and, with `publish`, published. */
+async function resultsExam(n: number, tag: string, publish: boolean, change = false): Promise<Exam> {
+  const s = await seedMarkingExam({ scripts: n });
+  const units: string[] = [];
+  for (let i = 0; i < n; i++) units.push(await mark(s.marker, s.examId, MARKS[i]));
+  // The lead marker changes the first candidate's first and last questions (the second stays "No response").
+  if (change) await review(await makeLead(s.examId), units[0], { 0: 4, 2: 12 });
+  // The students get names no other page may show.
+  const ids = (await svc().from("student_details").select("profile_id, index_number").in("index_number", s.students.map((x) => x.indexNumber))).data ?? [];
+  const studentIds = s.students.map((x) => ids.find((r) => r.index_number === x.indexNumber)!.profile_id as string);
+  for (const [i, id] of studentIds.entries()) await svc().from("profiles").update({ first_name: `${tag}${i + 1}First`, last_name: `${tag}${i + 1}Last` }).eq("id", id);
+  await call(s.admin, "marking_approve", { p_exam: s.examId });
+  await call(s.admin, "results_prepare", { p_exam: s.examId });
+  await call(s.admin, "grade_boundaries_set", { p_exam: s.examId, p_grades: GRADES });
+  if (publish) {
+    const v = (await svc().from("exam_results").select("version").eq("exam_id", s.examId).single()).data!.version as number;
+    await call(s.admin, "results_publish", { p_exam: s.examId, p_version: v });
+  }
+  return { examId: s.examId, title: s.title, admin: s.admin, students: s.students.map((x, i) => ({ ...x, firstName: `${tag}${i + 1}First`, lastName: `${tag}${i + 1}Last` })), studentIds, units };
+}
+
+const bookingOf = async (examId: string, studentId: string) => (await svc().from("bookings").select("id").eq("exam_id", examId).eq("student_id", studentId).single()).data!.id as string;
+async function link(parent: TestAccount, studentId: string) {
+  const r = await svc().from("parent_children").insert({ parent_id: parent.id, student_id: studentId });
+  if (r.error) throw new Error(`link failed: ${r.error.message}`);
+}
+
+let a: Exam; // 5 candidates, published
+let b: Exam; // 2 candidates, published: too few to compare
+let u: Exam; // 1 candidate, prepared and not published
+let parent: TestAccount;
+let other: TestAccount;
+let childA: string; // the first candidate of a
+let childB: string; // the first candidate of b
+let bookingA: string;
+let bookingB: string;
+const bodies: string[] = [];
+
+test.beforeAll(async () => {
+  test.setTimeout(600_000);
+  a = await resultsExam(5, "Alpha", true, true);
+  b = await resultsExam(2, "Bravo", true);
+  u = await resultsExam(1, "Unpub", false);
+  childA = a.studentIds[0];
+  childB = b.studentIds[0];
+  parent = await createAccount({ role: "parent", status: "active", firstName: "Pat" });
+  other = await createAccount({ role: "parent", status: "active", firstName: "Other" });
+  await link(parent, childA);
+  await link(parent, childB);
+  await link(parent, u.studentIds[0]);
+  await link(other, a.studentIds[2]);
+  bookingA = await bookingOf(a.examId, childA);
+  bookingB = await bookingOf(b.examId, childB);
+});
+
+/** Every text body the browser gets from this site or the stack, so a response that holds a secret is found. */
+function watch(page: Page) {
+  page.on("response", async (r) => {
+    const type = r.headers()["content-type"] ?? "";
+    if (!/json|text|x-component/.test(type)) return;
+    try {
+      bodies.push(await r.text());
+    } catch {
+      // A body that went away with a navigation.
+    }
+  });
+}
+
+test("a parent reads both children's published results and not the unpublished exam", async ({ page }) => {
+  watch(page);
+  await signInUI(page, parent.email, parent.password);
+  await expect(page).toHaveURL(/\/parent$/);
+  await expect(page.getByTestId("result-row").first()).toBeVisible();
+  await page.goto("/account/results");
+  await expect(page.getByRole("heading", { name: "Results", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: a.students[0].firstName })).toBeVisible();
+  await expect(page.getByRole("heading", { name: b.students[0].firstName })).toBeVisible();
+  await expect(page.getByTestId("result-row")).toHaveCount(2);
+  await expect(page.getByText(u.title)).toHaveCount(0);
+  await expect(page.getByText(u.students[0].firstName)).toHaveCount(0);
+  await noSidewaysScroll(page, "the results list");
+});
+
+test("one result: total, grade, rank, the marks table, the script with its ticks, and no secrets", async ({ page }) => {
+  watch(page);
+  await signInUI(page, parent.email, parent.password);
+  await page.goto(`/account/results/${bookingA}`);
+  await expect(page.getByTestId("result-total")).toContainText("out of 24");
+  await expect(page.getByTestId("result-grade")).not.toHaveText("–");
+  await expect(page.getByTestId("result-rank")).toContainText("of 5 who sat at home");
+  const table = page.getByTestId("marks-table");
+  await expect(table).toContainText("No response");
+  await expect(table).toContainText("Changed on review");
+  await expect(page.getByTestId("result-script")).toBeVisible();
+  await expect(page.getByTestId("pages-viewer-page").locator("img")).toBeVisible();
+  await expect(page.locator('[data-annotation-kind="tick"]').first()).toBeAttached();
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.getByText("Well set out").first()).toBeVisible();
+  await noSidewaysScroll(page, "a result");
+
+  const text = await page.content();
+  for (const secret of [LEAD_NOTE, REASON, ...a.students.slice(1).flatMap((s) => [s.firstName, s.lastName, s.indexNumber])]) {
+    expect(text, secret).not.toContain(secret);
+    for (const body of bodies) expect(body, secret).not.toContain(secret);
+  }
+});
+
+test("a small cohort says too few to compare", async ({ page }) => {
+  await signInUI(page, parent.email, parent.password);
+  await page.goto(`/account/results/${bookingB}`);
+  await expect(page.getByTestId("result-rank")).toHaveText("Too few candidates to compare.");
+});
+
+test("Download results statement saves a PDF", async ({ page }) => {
+  await signInUI(page, parent.email, parent.password);
+  await page.goto(`/account/results/${bookingA}`);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download results statement" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^results-statement-.*\.pdf$/);
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const c of stream) chunks.push(c as Buffer);
+  expect(Buffer.concat(chunks).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+});
+
+test("another_familys_booking_is_not_found", async ({ page }) => {
+  await signInUI(page, other.email, other.password);
+  await page.goto(`/account/results/${bookingA}`);
+  await expect(page.getByText("This page could not be found")).toBeVisible();
+  // Exactly what a booking that does not exist gets.
+  await page.goto(`/account/results/${crypto.randomUUID()}`);
+  await expect(page.getByText("This page could not be found")).toBeVisible();
+  await expect(page.getByTestId("result-row")).toHaveCount(0);
+});
+
+test("withdrawn results say they are being checked", async ({ page }) => {
+  await call(b.admin, "results_withdraw", { p_exam: b.examId, p_reason: REASON });
+  await signInUI(page, parent.email, parent.password);
+  await page.goto(`/account/results/${bookingB}`);
+  await expect(page.getByText("These results are being checked again.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download results statement" })).toHaveCount(0);
+  await expect(page.getByTestId("result-script")).toHaveCount(0);
+  await expect(page.getByText(REASON)).toHaveCount(0);
+});

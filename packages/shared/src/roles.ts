@@ -26,8 +26,9 @@ const STAFF_HOME: Record<Exclude<AppRole, "student" | "parent">, string> = {
   corrector: "/corrector",
 };
 
-/** Student and parent landing path by status. Mobile uses bare paths, the web fallback uses /account. */
-function learnerPath(status: AccountStatus, mobile: boolean): string {
+/** Student and parent landing path by status. Mobile uses bare paths; on the web an active account lands on its own
+ * home (/student, /parent) and the other statuses on their /account page. */
+function learnerPath(role: "student" | "parent", status: AccountStatus, mobile: boolean): string {
   const state = mobile ? "/status" : "/account";
   const base = mobile ? "" : "/account";
   switch (status) {
@@ -38,7 +39,7 @@ function learnerPath(status: AccountStatus, mobile: boolean): string {
     case "profile_incomplete":
       return `${base}/profile/complete`;
     case "active":
-      return `${base}/home`;
+      return mobile ? "/home" : `/${role}`;
     case "suspended":
       return `${state}/suspended`;
   }
@@ -46,7 +47,7 @@ function learnerPath(status: AccountStatus, mobile: boolean): string {
 
 /** Where a signed-in user lands. Exhaustive over role, status and platform. */
 export function homeFor(role: AppRole, status: AccountStatus, platform: Platform): string {
-  if (role === "student" || role === "parent") return learnerPath(status, platform === "mobile");
+  if (role === "student" || role === "parent") return learnerPath(role, status, platform === "mobile");
   if (platform === "mobile") return "/use-desktop";
   return status === "suspended" ? "/account/suspended" : STAFF_HOME[role];
 }

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-export const BASE = "http://localhost:3005";
+export const BASE = `http://localhost:${process.env.E2E_PORT ?? 3005}`;
 export const CALLBACK = `${BASE}/auth/callback`;
 
 function loadEnv(): Record<string, string> {

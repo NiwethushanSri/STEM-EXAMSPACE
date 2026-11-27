@@ -208,11 +208,11 @@ test("student_cannot_open_admin", async ({ page }) => {
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/login/);
   await signIn(page, a.email, a.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   await page.goto("/admin");
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   await page.goto("/admin/accounts");
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
 });
 
 test("wrong_password_shows_generic_error", async ({ page }) => {
@@ -230,9 +230,9 @@ test("index_number_login_works", async ({ page }) => {
   const index = `SE-2026-9${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}`;
   const a = await createAccount({ status: "active", indexNumber: index, firstName: "Indy" });
   await signIn(page, ` ${index.toLowerCase().replace(/-/g, " ")} `, a.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
-  await expect(page.getByText("Your dashboard is coming soon")).toBeVisible();
-  await expect(page.getByText(index)).toBeVisible();
+  await expect(page).toHaveURL(/\/(student|parent)$/);
+  await expect(page.getByText("No results yet.")).toBeVisible();
+  await expect(page.getByTestId("home-index")).toHaveText(index);
   await expect(page.getByText("Indy").first()).toBeVisible();
 });
 
@@ -249,7 +249,7 @@ test("profile_completion_activates", async ({ page }) => {
   await expect(page.getByRole("checkbox", { name: "Maths", exact: true })).toBeChecked();
   await page.getByLabel("Parent phone").fill("07700 900123");
   await page.getByRole("button", { name: "Save and continue" }).click();
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   expect((await profileByEmail(a.email))?.status).toBe("active");
 });
 
@@ -262,12 +262,12 @@ test("reset_password_sets_new_password", async ({ page }) => {
   await page.getByLabel("New password", { exact: true }).fill(next);
   await page.getByLabel("Confirm new password").fill(next);
   await page.getByRole("button", { name: "Set password" }).click();
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   await page.getByRole("button", { name: "Sign out" }).click();
   await signIn(page, a.email, a.password);
   await expect(page.getByText("Email or password is incorrect.")).toBeVisible();
   await signIn(page, a.email, next);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
 });
 
 test("recovery_after_forgot_password_request", async ({ page }) => {
@@ -292,7 +292,7 @@ test("recovery_after_forgot_password_request", async ({ page }) => {
   await page.getByLabel("New password", { exact: true }).fill(next);
   await page.getByLabel("Confirm new password").fill(next);
   await page.getByRole("button", { name: "Set password" }).click();
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
 });
 
 test("invited_tutor_sets_password_from_emailed_link", async ({ page }) => {
@@ -364,10 +364,10 @@ test("recovery_token_with_edited_type_still_requires_new_password", async ({ pag
 test("student_redirected_from_every_staff_area", async ({ page }) => {
   const a = await createAccount({ status: "active" });
   await signIn(page, a.email, a.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   for (const area of ["/owner", "/teacher", "/tutor", "/corrector", "/admin"]) {
     await page.goto(area);
-    await expect(page, area).toHaveURL(/\/account\/home$/);
+    await expect(page, area).toHaveURL(/\/(student|parent)$/);
   }
 });
 
@@ -409,7 +409,7 @@ test("banned_account_gets_the_wrong_password_message", async ({ page }) => {
 test("delete_my_account_confirm_then_signed_out", async ({ page }) => {
   const a = await createAccount({ status: "active" });
   await signIn(page, a.email, a.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
 
   // Cancel keeps the account.
   await page.getByRole("button", { name: "Delete my account" }).click();
@@ -443,7 +443,7 @@ test("papers_read_api_needs_a_staff_session", async ({ page, request }) => {
 
   const student = await createAccount({ status: "active" });
   await signIn(page, student.email, student.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   const asStudent = await page.request.post("/api/papers/read", { multipart: { file: pdf } });
   expect(asStudent.status()).toBe(403);
 

@@ -93,7 +93,7 @@ export function MarkPanel({
           className={`mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-900 disabled:bg-slate-50 ${FOCUS}`}
         />
         <p id={helpId} className="mt-1 text-sm text-slate-600">
-          Notes you write on the page are shown to the family with the results. This note is not.
+          Families see notes written on the page. This note is not.
         </p>
       </div>
     </div>
