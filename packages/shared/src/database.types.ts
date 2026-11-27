@@ -2540,6 +2540,12 @@ isOneToOne: false
 "money_totals":
 { Args: { "p_from": string,"p_to": string }; Returns: Json
                            },
+"my_result":
+{ Args: { "p_booking": string }; Returns: Json
+                           },
+"my_results":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "my_role":
 { Args: Record<PropertyKey, never>; Returns: Database["public"]['Enums']["app_role"]
                            },
@@ -2687,8 +2693,19 @@ isOneToOne: false
 "result_percentage":
 { Args: { "p_max": number,"p_total": number }; Returns: number
                            },
+"result_picture_paths":
+{ Args: { "p_booking": string,"p_pages": (string)[] }; Returns: {
+              "page_id": string,"path": string
+            }[]
+                           },
 "result_rank":
 { Args: { "p_total": number,"p_totals": (number)[] }; Returns: number
+                           },
+"result_script_get":
+{ Args: { "p_booking": string }; Returns: Json
+                           },
+"result_script_shown":
+{ Args: { "p_booking": string }; Returns: string
                            },
 "result_status_set":
 { Args: { "p_booking": string,"p_reason": string,"p_status": string }; Returns: Json
@@ -2709,6 +2726,11 @@ isOneToOne: false
                            },
 "results_export":
 { Args: { "p_exam": string }; Returns: Json
+                           },
+"results_family_rows":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "booking_id": string,"exam_code": string,"exam_id": string,"exam_title": string,"first_name": string,"index_number": string,"published": boolean,"published_at": string,"script_id": string,"shown": Json,"starts_at": string,"student_id": string,"subject": string,"version": number
+            }[]
                            },
 "results_get":
 { Args: { "p_exam": string }; Returns: Json
