@@ -742,6 +742,8 @@ const remarkMessages: Record<string, string> = {
   invalid_state: "This re-mark request has already moved on. Refresh the page.",
   // 4A Task 9 (Ruling R25): remark_markers and remark_assign, while a name reported on the script is not yet masked.
   name_visible_open: "A name is showing on this script. Fix the mask before giving it to another marker.",
+  marker_not_allowed: "This marker cannot re-mark this script.",
+  not_ready: "This re-mark cannot be assigned yet.",
 };
 
 const UK_LONG_DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "numeric", month: "long", year: "numeric" });

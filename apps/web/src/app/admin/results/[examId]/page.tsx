@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { resultsMessageFor } from "@stem/shared";
 import { AppShell, Card } from "@/components/AppShell";
+import { RemarkFeeBox } from "@/components/results/RemarkFeeBox";
 import { ResultsPanel } from "@/components/results/ResultsPanel";
 import { parseResults, refusalCode } from "@/lib/results-admin";
 import { requireStaff } from "@/lib/staff-gate";
@@ -29,13 +30,15 @@ async function Body({ params }: { params: Params }) {
     );
   }
   const supabase = await createClient();
-  const [resultsRes, examRes] = await Promise.all([
+  const [resultsRes, examRes, feeRes] = await Promise.all([
     supabase.rpc("results_get", { p_exam: examId }),
     supabase.from("exams").select("title, paper").eq("id", examId).maybeSingle(),
+    supabase.from("exam_results").select("remark_fee_pence").eq("exam_id", examId).maybeSingle(),
   ]);
   const refused = resultsRes.error ? null : refusalCode(resultsRes.data);
   const results = resultsRes.error ? null : parseResults(resultsRes.data);
   const exam = examRes.error ? null : examRes.data;
+  const fee = feeRes.error ? null : (feeRes.data?.remark_fee_pence ?? null);
   return (
     <div className="space-y-5">
       <div>
@@ -63,7 +66,10 @@ async function Body({ params }: { params: Params }) {
           </p>
         </Card>
       ) : (
-        <ResultsPanel examId={examId} results={results} />
+        <>
+          <ResultsPanel examId={examId} results={results} />
+          <RemarkFeeBox key={String(fee)} examId={examId} feePence={fee} />
+        </>
       )}
     </div>
   );

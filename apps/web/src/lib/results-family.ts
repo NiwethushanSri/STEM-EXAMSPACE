@@ -5,6 +5,7 @@
 import { fromServer } from "@/lib/marking-model";
 import type { SavedAnnotation } from "@/lib/marking-model";
 import { parseAnnotations } from "@/lib/marking-screen";
+import { parseFamilyRemark, type FamilyRemark } from "@/lib/remarks";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : null);
@@ -125,6 +126,8 @@ export type MyResult = {
   publishedAt: string | null;
   version: number;
   remarked: boolean;
+  /** The re-mark: null when re-marks were never opened for the exam. */
+  remark: FamilyRemark | null;
 };
 
 /** my_result's answer: the result, or the code it was refused with ("not_found" for a booking that is not the caller's
@@ -182,6 +185,7 @@ export function parseMyResult(data: unknown): { ok: true; result: MyResult } | {
       publishedAt: time(d.published_at),
       version: num(d.version) ?? 0,
       remarked: d.remarked === true,
+      remark: parseFamilyRemark(d.remark),
     },
   };
 }
