@@ -53,7 +53,7 @@ async function Body() {
       {exams.length === 0 ? (
         <p className="text-sm text-slate-700">No exam has approved marking yet. Approve an exam&apos;s marking first, then prepare its results here.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
               <tr>

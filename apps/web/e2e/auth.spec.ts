@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  BASE,
   CALLBACK,
   authLinkPath,
   clearLoginAttempts,
@@ -448,7 +449,7 @@ test("papers_read_api_needs_a_staff_session", async ({ page, request }) => {
   expect(asStudent.status()).toBe(403);
 
   const admin = await createAccount({ role: "admin", status: "active" });
-  const ctx = await page.context().browser()!.newContext({ baseURL: "http://localhost:3005" });
+  const ctx = await page.context().browser()!.newContext({ baseURL: BASE });
   const p2 = await ctx.newPage();
   await signIn(p2, admin.email, admin.password);
   await expect(p2).toHaveURL(/\/admin/);

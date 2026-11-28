@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DeleteAccountButton } from "@/components/AccountActions";
 import { Badge, Card } from "@/components/AppShell";
 import { STATUS_LABEL, STATUS_TONE } from "@/components/bookings/status";
 import { FamilyResults } from "@/components/results/FamilyResults";
@@ -103,6 +104,10 @@ export async function FamilyHomeBody({ role }: { role: "student" | "parent" }) {
         <p className="mb-3 text-sm text-slate-600">See the timetable and choose an exam.</p>
         <Link href="/exams" className="text-sm font-medium text-blue-700 underline">Book an exam</Link>
       </Card>
+      {/* Students and parents can delete their own account from their home (the old /account/home carried this). */}
+      <p className="pt-2 text-center text-sm">
+        <DeleteAccountButton />
+      </p>
     </div>
   );
 }
