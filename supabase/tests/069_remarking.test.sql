@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(41);
+select plan(45);
 select tests.assert_no_owner();
 
 -- ---------------------------------------------------------------------------------------------
@@ -198,7 +198,7 @@ select pg_temp.cands('q');
 insert into kv values ('w', tests.results_exam(1, 0));
 select pg_temp.cands('w');
 insert into c values ('stuX1', pg_temp.stu('x:1')), ('stuX2', pg_temp.stu('x:2')), ('stuX3', pg_temp.stu('x:3')),
-  ('stuQ1', pg_temp.stu('q:1')), ('stuW1', pg_temp.stu('w:1'));
+  ('stuX4', pg_temp.stu('x:4')), ('stuX5', pg_temp.stu('x:5')), ('stuQ1', pg_temp.stu('q:1')), ('stuW1', pg_temp.stu('w:1'));
 insert into public.parent_children (parent_id, student_id) values (pg_temp.uid('parX3'), pg_temp.uid('stuX3'));
 
 -- q is marked by question: G1 holds question 1, G2 questions 2 to 4; q:1's script gets a piece for each, with its
@@ -387,14 +387,13 @@ select is(array[pg_temp.code(pg_temp.r('save_rm1')), pg_temp.r('save_rm1') ->> '
     pg_temp.code(pg_temp.r('open_mA')), pg_temp.r('open_mA') #>> '{unit,closed}', pg_temp.r('open_mA') #>> '{marking,id}',
     pg_temp.code(pg_temp.save('mA', pg_temp.k('mkA1'), pg_temp.ops(pg_temp.k('ux1'), array[9, 3, 5, 6, 0]), 'A late change')),
     pg_temp.code(pg_temp.as('mA', format('select public.marking_next(%L)', pg_temp.k('x')))),
-    pg_temp.code(pg_temp.as('ok1', format('select public.marking_give_back(%L)', pg_temp.k('ux1')))),
     pg_temp.code(pg_temp.as('admin', format('select public.marking_assign(array[%L]::uuid[], %L, ''Re-mark it'', ''remark'')',
       pg_temp.k('ux1'), pg_temp.uid('ok2')))),
     ((select string_agg(q.mark::text, ',' order by q.question_id) from public.question_marks q where q.marking_id = pg_temp.k('mkA1')) =
       (select string_agg(f.mark::text, ',' order by f.question_id) from public.final_marks f where f.unit_id = pg_temp.k('ux1')))::text],
   array['ok', '24.0', pg_temp.keys(pg_temp.r('save_live')), 'ok', 'true', pg_temp.k('mkA1')::text, 'marking_closed', 'marking_closed',
-        'marking_closed', 'invalid_input', 'true'],
-  'remark_works_on_an_approved_exam_and_nothing_else_does: the re-marker saves; a live marker''s change, Next script, a give-back and a re-mark through marking_assign are refused');
+        'invalid_input', 'true'],
+  'remark_works_on_an_approved_exam_and_nothing_else_does: the re-marker saves; a live marker''s change, Next script and a re-mark through marking_assign are refused (the re-marker''s give-back: remarker_gives_back_and_another_marker_finishes)');
 select is(array[pg_temp.code(pg_temp.as('ok1', format('select public.marking_picture_paths(%L, %L::uuid[])', pg_temp.k('ux1'), pg_temp.pages('x:1')))),
     pg_temp.code(pg_temp.as('mA', format('select public.marking_picture_paths(%L, %L::uuid[])', pg_temp.k('ux1'), pg_temp.pages('x:1')))),
     pg_temp.code(pg_temp.as('ok1', format('select public.marking_unit_open(%L)', pg_temp.unit('x:2')))),
@@ -689,12 +688,97 @@ select is(array[pg_temp.code(pg_temp.r('assign_t_ok1_again')), pg_temp.code(pg_t
   'remark_taken_back_and_given_to_another_marker: the second marker finishes it, recorded once as version 2');
 
 -- ---------------------------------------------------------------------------------------------
+-- remark_name_visible_leaves_the_approval_and_result_alone (fix round 1, F1): x:5's re-marker (ok1) reports a visible
+-- name on page 1 of the published exam's script. The name is recorded as today; the re-mark goes back to the admin as a
+-- take-back does; the script, its final marks, the result and the approval stay as they were.
+-- ---------------------------------------------------------------------------------------------
+insert into kv values ('ux5', pg_temp.unit('x:5')), ('ux4', pg_temp.unit('x:4')), ('ux2', pg_temp.unit('x:2'));
+insert into res values ('ask_x5', pg_temp.ask('stuX5', 'x:5'));
+insert into res values ('paid_x5', pg_temp.paid('x:5'));
+insert into res values ('assign_x5_ok1', pg_temp.assign('x:5', 'ok1'));
+insert into res values ('open_x5_ok1', pg_temp.open('ok1', pg_temp.k('ux5')));
+insert into snap select 'x5_finals', array_to_string(pg_temp.finals(pg_temp.k('ux5')), ' ');
+insert into snap select 'x5_versions', array_to_string(pg_temp.versions('x:5'), ' ');
+insert into snap select 'x5_marking', pg_temp.rmk(pg_temp.k('ux5'))::text;
+insert into res values ('name_x5', pg_temp.as('ok1', format('select public.marking_name_visible(%L, %L)', pg_temp.k('ux5'),
+  (pg_temp.pages('x:5'))[1])));
+insert into res values ('approval_x5', pg_temp.as('admin', format('select public.marking_approval_get(%L)', pg_temp.k('x'))));
+insert into res values ('markers_x5', pg_temp.markers('x:5'));
+select is(array[pg_temp.code(pg_temp.r('assign_x5_ok1')), pg_temp.code(pg_temp.r('open_x5_ok1')), pg_temp.code(pg_temp.r('name_x5')),
+    pg_temp.r('approval_x5') ->> 'stale', (pg_temp.r('approval_x5') -> 'blocks')::text,
+    (select format('%s/%s', s.state, s.taken_back_at is null) from public.scripts s where s.id = pg_temp.script('x:5')),
+    (select string_agg(format('%s/%s/%s', u.on_hold, u.check_state, coalesce(u.final_marking_id::text, 'none')), ',')
+     from public.marking_units u where u.script_id = pg_temp.script('x:5')),
+    (array_to_string(pg_temp.finals(pg_temp.k('ux5')), ' ') = pg_temp.s('x5_finals'))::text,
+    array_to_string(pg_temp.versions('x:5'), ' '), (pg_temp.res_row('x:5')).version::text,
+    (pg_temp.rrow('x:5')).state::text, coalesce((pg_temp.rrow('x:5')).marker_id::text, 'null'),
+    (select m.status from public.markings m where m.id = pg_temp.s('x5_marking')::uuid),
+    (select count(*)::text from public.script_exceptions e where e.page_id = (pg_temp.pages('x:5'))[1] and e.kind = 'name_visible'
+       and e.state = 'open' and e.details ->> 'from' = 'marker'),
+    (select count(*)::text from public.marking_unit_exclusions x where x.unit_id = pg_temp.k('ux5') and x.marker_id = pg_temp.uid('ok1')
+       and x.reason = 'name_seen'),
+    (select count(*)::text from public.marking_alerts a where a.script_id = pg_temp.script('x:5')),
+    (select count(*)::text from public.audit_log a where a.action = 'marking_name_visible' and a.target_id = pg_temp.k('ux5')
+       and a.actor_id = pg_temp.uid('ok1')),
+    array_to_string(array(select n from unnest(pg_temp.offered(pg_temp.r('markers_x5'))) n where n in ('ok1', 'ok2') order by n), ','),
+    pg_temp.one('stuX5', 'x:5') #>> '{remark,state}'],
+  array['ok', 'ok', 'ok', 'false', '[]', 'checked/t', 'f/checked/none', 'true', '1:16.0:-', '1', 'paid', 'null',
+        'set_aside', '1', '1', '0', '1', 'ok2', 'paid'],
+  'remark_name_visible_leaves_the_approval_and_result_alone: the name is recorded and the re-mark goes back to the admin; nothing else moves');
+insert into res values ('assign_x5_ok2', pg_temp.assign('x:5', 'ok2'));
+insert into res values ('submit_x5', pg_temp.mark_all('ok2', pg_temp.k('ux5'), array[10, 3, 3, 0, 0]));
+insert into res values ('approval_x5_after', pg_temp.as('admin', format('select public.marking_approval_get(%L)', pg_temp.k('x'))));
+select is(array[pg_temp.code(pg_temp.r('assign_x5_ok2')), pg_temp.code(pg_temp.r('submit_x5')), (pg_temp.rrow('x:5')).state::text,
+    array_to_string(pg_temp.versions('x:5'), ' '), pg_temp.r('approval_x5_after') ->> 'stale', pg_temp.notices('x:5')::text],
+  array['ok', 'ok', 'done', '1:16.0:- 2:16.0:Re-mark', 'false', '1'],
+  'remark_name_visible_leaves_the_approval_and_result_alone: a second marker is assigned and finishes it');
+
+-- ---------------------------------------------------------------------------------------------
+-- remarker_gives_back_and_another_marker_finishes (fix round 1, F2): x:4's re-marker (ok1) gives it back on the closed
+-- exam; a live piece's give-back there is still refused (mB holds x:2's live pass, made as postgres; mA's x:1 marking is
+-- submitted and holds nothing).
+-- ---------------------------------------------------------------------------------------------
+insert into public.marking_assignments (unit_id, kind, marker_id, how, assigned_by)
+values (pg_temp.k('ux2'), 'live', pg_temp.uid('mB'), 'assigned', pg_temp.uid('admin'));
+insert into res values ('ask_x4', pg_temp.ask('stuX4', 'x:4'));
+insert into res values ('paid_x4', pg_temp.paid('x:4'));
+insert into res values ('assign_x4_ok1', pg_temp.assign('x:4', 'ok1'));
+insert into res values ('open_x4_ok1', pg_temp.open('ok1', pg_temp.k('ux4')));
+insert into res values ('save_x4_ok1', pg_temp.save('ok1', pg_temp.rmk(pg_temp.k('ux4')), pg_temp.ops(pg_temp.k('ux4'), array[10, 3, 5, 0, 0])));
+insert into snap select 'x4_marking', pg_temp.rmk(pg_temp.k('ux4'))::text;
+insert into res values ('give_x4', pg_temp.as('ok1', format('select public.marking_give_back(%L, ''Not able to finish it'')', pg_temp.k('ux4'))));
+insert into res values ('give_live', pg_temp.as('mB', format('select public.marking_give_back(%L)', pg_temp.k('ux2'))));
+insert into res values ('give_submitted', pg_temp.as('mA', format('select public.marking_give_back(%L)', pg_temp.k('ux1'))));
+insert into res values ('markers_x4', pg_temp.markers('x:4'));
+select is(array[pg_temp.code(pg_temp.r('assign_x4_ok1')), pg_temp.code(pg_temp.r('save_x4_ok1')), pg_temp.code(pg_temp.r('give_x4')),
+    pg_temp.keys(pg_temp.r('give_x4')), (pg_temp.rrow('x:4')).state::text, coalesce((pg_temp.rrow('x:4')).marker_id::text, 'null'),
+    (select m.status from public.markings m where m.id = pg_temp.s('x4_marking')::uuid),
+    (select count(*)::text from public.marker_payable(now() + interval '1 day') p where p.marking_id = pg_temp.s('x4_marking')::uuid),
+    (select count(*)::text from public.marking_assignments a where a.unit_id = pg_temp.k('ux4') and a.kind = 'remark' and a.ended_at is null),
+    array_to_string(array(select n from unnest(pg_temp.offered(pg_temp.r('markers_x4'))) n where n in ('ok1', 'ok2') order by n), ','),
+    (select a.reason from public.audit_log a where a.action = 'marking_given_back' and a.target_id = pg_temp.k('ux4')
+       and a.actor_id = pg_temp.uid('ok1')),
+    pg_temp.code(pg_temp.r('give_live')), pg_temp.code(pg_temp.r('give_submitted')),
+    (select count(*)::text from public.marking_assignments a where a.unit_id = pg_temp.k('ux2') and a.kind = 'live' and a.ended_at is null),
+    (pg_temp.res_row('x:4')).version::text,
+    (select format('%s/%s', s.state, s.taken_back_at is null) from public.scripts s where s.id = pg_temp.script('x:4'))],
+  array['ok', 'ok', 'ok', 'ok', 'paid', 'null', 'set_aside', '0', '0', 'ok2', 'Not able to finish it', 'marking_closed', 'forbidden',
+        '1', '1', 'checked/t'],
+  'remarker_gives_back_and_another_marker_finishes: the re-mark goes back to the admin, unpaid, and its marker is not offered it again; a live give-back stays refused');
+insert into res values ('assign_x4_ok2', pg_temp.assign('x:4', 'ok2'));
+insert into res values ('submit_x4', pg_temp.mark_all('ok2', pg_temp.k('ux4'), array[10, 3, 5, 0, 0]));
+select is(array[pg_temp.code(pg_temp.r('assign_x4_ok2')), pg_temp.code(pg_temp.r('submit_x4')), (pg_temp.rrow('x:4')).state::text,
+    (pg_temp.rrow('x:4')).changed::text, array_to_string(pg_temp.versions('x:4'), ' '), pg_temp.notices('x:4')::text],
+  array['ok', 'ok', 'done', 'false', '1:18.0:- 2:18.0:Re-mark', '1'],
+  'remarker_gives_back_and_another_marker_finishes: another marker finishes it');
+
+-- ---------------------------------------------------------------------------------------------
 -- remark_done_email_once
 -- ---------------------------------------------------------------------------------------------
 select is(array[pg_temp.notices('x:1'), pg_temp.notices('x:2'), pg_temp.notices('x:3'), pg_temp.notices('q:1'), pg_temp.notices('w:1'),
     (select count(*)::int from public.script_notices n where n.kind = 'remark_done'),
     (select count(*)::int from public.script_notices n where n.kind = 'remark_done' and n.exam_id = pg_temp.k('x'))],
-  array[1, 0, 1, 1, 1, 5, 2],
+  array[1, 0, 1, 1, 1, 7, 4],
   'remark_done_email_once: one remark_done notice per finished re-mark, about its booking and exam');
 select throws_ok(format($$insert into public.script_notices (kind, booking_id, exam_id) values ('remark_done', %L, %L)$$,
     pg_temp.k('x:3'), pg_temp.k('x')),
@@ -722,7 +806,7 @@ select is(array[(select string_agg(e ->> 'kind', ',') from jsonb_array_elements(
 select is((select array_agg(format('%s:%s', c.name, p.kind) order by c.name, p.marking_id)
            from public.marker_payable(now() + interval '1 day') p join c on c.id = p.marker_id
            where p.marking_id in (select m.id from public.markings m where m.kind = 'remark')),
-  array['ok1:remark', 'ok1:remark', 'ok1:remark', 'ok2:remark', 'ok2:remark', 'ok2:remark', 'ok2:remark'],
+  array['ok1:remark', 'ok1:remark', 'ok1:remark', 'ok2:remark', 'ok2:remark', 'ok2:remark', 'ok2:remark', 'ok2:remark', 'ok2:remark'],
   'remark_is_paid_as_a_marking: every submitted re-mark that stands is payable to its marker (not the one taken back)');
 
 -- ---------------------------------------------------------------------------------------------
@@ -737,17 +821,18 @@ select is(array[has_function_privilege('anon', 'public.remark_markers(uuid)', 'e
   array[false, false, false, true, true, true], 'privileges: the admin functions for signed-in users only');
 select is((select array_agg(has_function_privilege(r, f, 'execute') order by f, r)
            from unnest(array['anon', 'authenticated', 'service_role']) r,
-                unnest(array['public.remark_marker_ok(uuid, uuid)', 'public.remark_finish(uuid)']) f),
-  array[false, false, false, false, false, false], 'privileges: no client role calls the internal helpers');
+                unnest(array['public.remark_marker_ok(uuid, uuid)', 'public.remark_finish(uuid)', 'public.remark_return(uuid)']) f),
+  array[false, false, false, false, false, false, false, false, false], 'privileges: no client role calls the internal helpers');
 select is((select array_agg(format('%s:%s:%s', p.proname, p.prosecdef, array_to_string(p.proconfig, ';')) order by p.proname)
            from pg_proc p where p.pronamespace = 'public'::regnamespace
-             and p.proname in ('remark_markers', 'remark_assign', 'remark_take_back', 'remark_marker_ok', 'remark_finish')),
+             and p.proname in ('remark_markers', 'remark_assign', 'remark_take_back', 'remark_marker_ok', 'remark_finish',
+                               'remark_return')),
   array['remark_assign:t:search_path=""', 'remark_finish:t:search_path=""', 'remark_marker_ok:t:search_path=""',
-        'remark_markers:t:search_path=""', 'remark_take_back:t:search_path=""'],
+        'remark_markers:t:search_path=""', 'remark_return:t:search_path=""', 'remark_take_back:t:search_path=""'],
   'privileges: security definer with an empty search path');
 select is(array[(select count(*)::int from public.final_marks f where f.source = 'remark'),
     (select count(*)::int from public.final_mark_history h where h.source = 'remark' and h.reason = 'Re-mark')],
-  array[25, 25], 'the final marks of the five re-marked scripts are recorded as "Re-mark"');
+  array[35, 35], 'the final marks of the seven re-marked scripts are recorded as "Re-mark"');
 select throws_ok(format($$update public.final_marks set source = 'bogus' where unit_id = %L$$, pg_temp.k('ux3')),
   '23514', null, 'final_marks: source stays first, second, lead or remark');
 
