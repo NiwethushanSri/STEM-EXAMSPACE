@@ -725,3 +725,38 @@ export function boundariesMessageFor(code: string | null | undefined): string {
   }
   return resultsMessageFor(code);
 }
+
+/** 4A Task 8: failure codes of re-mark requests: the family's (remark_request, remark_cancel) and the admin's
+ * (remark_fee_set, remark_mark_paid, remark_refuse, remark_refund_recorded, remarks_list). too_late comes with
+ * closes_at, 00:00 UK time on the first day requests are refused; its sentence names the day before, the last day one
+ * was taken (Ruling R20). invalid_input is short and names no field, as resultsMessageFor's is (Ruling R8). */
+const remarkMessages: Record<string, string> = {
+  forbidden: FORBIDDEN,
+  invalid_input: "Check the details and try again.",
+  not_found: "Not found. Refresh the page.",
+  reason_required: "Give a reason of 3 to 300 characters.",
+  remarks_closed: "Re-marks are not open for this exam.",
+  not_present: "Only a marked script can be re-marked.",
+  already_requested: "A re-mark has already been asked for.",
+  being_checked: "These results are being checked again.",
+  invalid_state: "This re-mark request has already moved on. Refresh the page.",
+};
+
+const UK_LONG_DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "numeric", month: "long", year: "numeric" });
+
+/** The last day re-marks were taken, in UK time ("3 November 2026"): the London day just before closes_at (my_result's
+ * remark.closes_at, or a too_late refusal's); null when closes_at is not a time. */
+export function remarkLastDay(closesAt: string | null | undefined): string | null {
+  const t = closesAt ? Date.parse(closesAt) : Number.NaN;
+  return Number.isFinite(t) ? UK_LONG_DATE.format(new Date(t - 1)) : null;
+}
+
+/** Message for a re-mark RPC failure code; unknown codes get the generic message. For too_late, pass the refusal's
+ * closes_at: "Re-marks for this exam closed on 3 November 2026." (without one: "Re-marks for this exam have closed."). */
+export function remarkMessageFor(code: string | null | undefined, closesAt?: string | null): string {
+  if (code === "too_late") {
+    const day = remarkLastDay(closesAt);
+    return day ? `Re-marks for this exam closed on ${day}.` : "Re-marks for this exam have closed.";
+  }
+  return code && Object.hasOwn(remarkMessages, code) ? remarkMessages[code] : messages.internal;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminBookingMessageFor, alertMessageFor, allocationMessageFor, releaseBlockedMessage,attendanceMessageFor, bannedMessage, boundariesMessageFor, collectionMessageFor, bookingMessageFor, examMessageFor, exceptionMessageFor, markerMessageFor, markingMessageFor, markingScreenMessageFor, markingWorkMessageFor, messageFor, paymentMessageFor, resultsMessageFor, reviewMessageFor, scanMessageFor, scriptMessageFor, standardMessageFor, structureMessageFor, uploadMessageFor, type ErrorCode } from "./errors";
+import { adminBookingMessageFor, alertMessageFor, allocationMessageFor, releaseBlockedMessage,attendanceMessageFor, bannedMessage, boundariesMessageFor, collectionMessageFor, bookingMessageFor, examMessageFor, exceptionMessageFor, markerMessageFor, markingMessageFor, markingScreenMessageFor, markingWorkMessageFor, messageFor, paymentMessageFor, remarkLastDay, remarkMessageFor, resultsMessageFor, reviewMessageFor, scanMessageFor, scriptMessageFor, standardMessageFor, structureMessageFor, uploadMessageFor, type ErrorCode } from "./errors";
 
 const table: Record<ErrorCode, string> = {
   email_in_use: "An account with this email already exists. Sign in or reset your password.",
@@ -541,5 +541,40 @@ describe("boundariesMessageFor (4A Task 4 fix, Ruling R8)", () => {
     expect(boundariesMessageFor("results_published")).toBe("These results are published. Withdraw them first.");
     expect(boundariesMessageFor("not_found")).toBe("Not found. Refresh the page.");
     expect(boundariesMessageFor("nope")).toBe("Something went wrong. Please try again.");
+  });
+});
+
+describe("remarkMessageFor (4A Task 8)", () => {
+  it("says the brief's sentences for a family's refused request", () => {
+    expect(remarkMessageFor("remarks_closed")).toBe("Re-marks are not open for this exam.");
+    expect(remarkMessageFor("not_present")).toBe("Only a marked script can be re-marked.");
+    expect(remarkMessageFor("being_checked")).toBe("These results are being checked again.");
+    expect(remarkMessageFor("already_requested")).toBe("A re-mark has already been asked for.");
+    expect(remarkMessageFor("not_found")).toBe("Not found. Refresh the page.");
+  });
+  it("names the last day re-marks were taken, the day before closes_at, in UK time (Ruling R20)", () => {
+    // First published 20 October 2026 (summer time): closed at 00:00 on 4 November (winter time); the last day is 3 November.
+    expect(remarkMessageFor("too_late", "2026-11-04T00:00:00+00:00")).toBe("Re-marks for this exam closed on 3 November 2026.");
+    // First published 20 March 2027 (winter time): closed at 00:00 UK time on 4 April, which is 23:00 UTC on 3 April.
+    expect(remarkMessageFor("too_late", "2027-04-03T23:00:00+00:00")).toBe("Re-marks for this exam closed on 3 April 2027.");
+    expect(remarkLastDay("2027-04-03T23:00:00+00:00")).toBe("3 April 2027");
+    expect(remarkLastDay("2026-11-04T00:00:00+00:00")).toBe("3 November 2026");
+  });
+  it("says re-marks have closed when no time comes with too_late", () => {
+    expect(remarkMessageFor("too_late")).toBe("Re-marks for this exam have closed.");
+    expect(remarkMessageFor("too_late", "not a time")).toBe("Re-marks for this exam have closed.");
+    expect(remarkLastDay(null)).toBeNull();
+    expect(remarkLastDay("")).toBeNull();
+  });
+  it("maps the admin's codes", () => {
+    expect(remarkMessageFor("forbidden")).toBe("You do not have permission to do that.");
+    expect(remarkMessageFor("invalid_input")).toBe("Check the details and try again.");
+    expect(remarkMessageFor("reason_required")).toBe("Give a reason of 3 to 300 characters.");
+    expect(remarkMessageFor("invalid_state")).toBe("This re-mark request has already moved on. Refresh the page.");
+  });
+  it("falls back to the generic message", () => {
+    expect(remarkMessageFor("nope")).toBe("Something went wrong. Please try again.");
+    expect(remarkMessageFor("__proto__")).toBe("Something went wrong. Please try again.");
+    expect(remarkMessageFor(null)).toBe("Something went wrong. Please try again.");
   });
 });

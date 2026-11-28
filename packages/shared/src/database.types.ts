@@ -1307,6 +1307,68 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"remark_requests": {
+                  Row: {
+                    "assigned_at": string | null,"booking_id": string,"changed": boolean | null,"done_at": string | null,"exam_id": string,"fee_pence": number,"id": string,"marker_id": string | null,"paid_at": string | null,"paid_by": string | null,"paid_note": string | null,"reason": string | null,"refund_due": boolean,"refund_note": string | null,"refunded_at": string | null,"refunded_by": string | null,"refused_at": string | null,"refused_by": string | null,"refused_reason": string | null,"requested_at": string,"requested_by": string,"result_id": string,"state": Database["public"]['Enums']["remark_state"],"total_after": number | null,"total_before": number | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "assigned_at"?: string | null,"booking_id": string,"changed"?: boolean | null,"done_at"?: string | null,"exam_id": string,"fee_pence": number,"id"?: string,"marker_id"?: string | null,"paid_at"?: string | null,"paid_by"?: string | null,"paid_note"?: string | null,"reason"?: string | null,"refund_due"?: boolean,"refund_note"?: string | null,"refunded_at"?: string | null,"refunded_by"?: string | null,"refused_at"?: string | null,"refused_by"?: string | null,"refused_reason"?: string | null,"requested_at": string,"requested_by": string,"result_id": string,"state": Database["public"]['Enums']["remark_state"],"total_after"?: number | null,"total_before"?: number | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "assigned_at"?: string | null,"booking_id"?: string,"changed"?: boolean | null,"done_at"?: string | null,"exam_id"?: string,"fee_pence"?: number,"id"?: string,"marker_id"?: string | null,"paid_at"?: string | null,"paid_by"?: string | null,"paid_note"?: string | null,"reason"?: string | null,"refund_due"?: boolean,"refund_note"?: string | null,"refunded_at"?: string | null,"refunded_by"?: string | null,"refused_at"?: string | null,"refused_by"?: string | null,"refused_reason"?: string | null,"requested_at"?: string,"requested_by"?: string,"result_id"?: string,"state"?: Database["public"]['Enums']["remark_state"],"total_after"?: number | null,"total_before"?: number | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "remark_requests_booking_id_fkey"
+      columns: ["booking_id"]
+isOneToOne: true
+      referencedRelation: "bookings"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "remark_requests_exam_id_fkey"
+      columns: ["exam_id"]
+isOneToOne: false
+      referencedRelation: "exams"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "remark_requests_exam_id_fkey"
+      columns: ["exam_id"]
+isOneToOne: false
+      referencedRelation: "exams_public"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "remark_requests_marker_id_fkey"
+      columns: ["marker_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "remark_requests_paid_by_fkey"
+      columns: ["paid_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "remark_requests_refunded_by_fkey"
+      columns: ["refunded_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "remark_requests_refused_by_fkey"
+      columns: ["refused_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "remark_requests_result_id_fkey"
+      columns: ["result_id"]
+isOneToOne: false
+      referencedRelation: "results"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"result_versions": {
                   Row: {
                     "made_at": string,"made_by": string | null,"published_at": string,"reason": string | null,"result_id": string,"snapshot": NonNullable<Json>,"version": number
@@ -2666,6 +2728,36 @@ isOneToOne: false
 "reject_student_tx":
 { Args: { "p_actor": string,"p_student": string }; Returns: string
                            },
+"remark_cancel":
+{ Args: { "p_request": string }; Returns: Json
+                           },
+"remark_closes_at":
+{ Args: { "p_first_published_at": string }; Returns: string
+                           },
+"remark_fee_set":
+{ Args: { "p_exam": string,"p_fee_pence": number,"p_reason"?: string }; Returns: Json
+                           },
+"remark_mark_paid":
+{ Args: { "p_note": string,"p_request": string }; Returns: Json
+                           },
+"remark_pounds":
+{ Args: { "p_pence": number }; Returns: string
+                           },
+"remark_refund_recorded":
+{ Args: { "p_note": string,"p_request": string }; Returns: Json
+                           },
+"remark_refusal":
+{ Args: { "p_booking": string,"p_now": string }; Returns: Json
+                           },
+"remark_refuse":
+{ Args: { "p_reason": string,"p_request": string }; Returns: Json
+                           },
+"remark_request":
+{ Args: { "p_booking": string,"p_now"?: string,"p_reason"?: string }; Returns: Json
+                           },
+"remarks_list":
+{ Args: { "p_exam"?: string }; Returns: Json
+                           },
 "remove_exam_insert":
 { Args: { "p_paper": string,"p_reason": string }; Returns: Json
                            },
@@ -3194,7 +3286,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "account_status": "unconfirmed"|"pending"|"profile_incomplete"|"active"|"suspended","app_role": "owner"|"admin"|"teacher"|"tutor"|"corrector"|"student"|"parent","attendance_status": "present"|"late"|"absent","booking_status": "awaiting_payment"|"paid"|"cancel_requested"|"refunded"|"part_refunded"|"cancelled"|"expired","exam_format": "in_person"|"online"|"both","exam_status": "draft"|"published"|"cancelled"|"completed","exception_kind": "no_code"|"unknown_code"|"other_exam"|"not_expected"|"duplicate"|"missing_pages"|"uncoded_family_page"|"mixed_versions"|"poor_quality"|"late"|"name_visible"|"processing_failed","job_state": "queued"|"running"|"done"|"failed","marking_kind": "live"|"second"|"seed"|"practice"|"remark","marking_mode": "whole"|"by_question","page_role": "answer"|"cover"|"blank"|"information","page_state": "matched"|"blank"|"duplicate"|"unmatched"|"rejected","paper_download_kind": "home"|"print_pack"|"reprint"|"admin_preview","paper_kind": "paper"|"insert","result_status": "present"|"absent"|"withdrawn"|"incomplete"|"disqualified","results_state": "none"|"prepared"|"scheduled"|"published"|"withdrawn","script_source": "home"|"centre","script_state": "receiving"|"checking"|"needs_attention"|"verified"|"ready_to_mark"|"marking"|"marked"|"checked"|"final"|"withdrawn"|"void","sitting_mode": "centre"|"home","subject_kind": "school"|"entrance","submission_state": "draft"|"checking"|"received"|"needs_attention"|"rejected","upload_kind": "home_photo"|"home_pdf"|"scan_file","upload_state": "pending"|"stored"|"discarded"|"queued"|"processing"|"processed"|"failed"
+            "account_status": "unconfirmed"|"pending"|"profile_incomplete"|"active"|"suspended","app_role": "owner"|"admin"|"teacher"|"tutor"|"corrector"|"student"|"parent","attendance_status": "present"|"late"|"absent","booking_status": "awaiting_payment"|"paid"|"cancel_requested"|"refunded"|"part_refunded"|"cancelled"|"expired","exam_format": "in_person"|"online"|"both","exam_status": "draft"|"published"|"cancelled"|"completed","exception_kind": "no_code"|"unknown_code"|"other_exam"|"not_expected"|"duplicate"|"missing_pages"|"uncoded_family_page"|"mixed_versions"|"poor_quality"|"late"|"name_visible"|"processing_failed","job_state": "queued"|"running"|"done"|"failed","marking_kind": "live"|"second"|"seed"|"practice"|"remark","marking_mode": "whole"|"by_question","page_role": "answer"|"cover"|"blank"|"information","page_state": "matched"|"blank"|"duplicate"|"unmatched"|"rejected","paper_download_kind": "home"|"print_pack"|"reprint"|"admin_preview","paper_kind": "paper"|"insert","remark_state": "requested"|"paid"|"marking"|"done"|"refused"|"cancelled","result_status": "present"|"absent"|"withdrawn"|"incomplete"|"disqualified","results_state": "none"|"prepared"|"scheduled"|"published"|"withdrawn","script_source": "home"|"centre","script_state": "receiving"|"checking"|"needs_attention"|"verified"|"ready_to_mark"|"marking"|"marked"|"checked"|"final"|"withdrawn"|"void","sitting_mode": "centre"|"home","subject_kind": "school"|"entrance","submission_state": "draft"|"checking"|"received"|"needs_attention"|"rejected","upload_kind": "home_photo"|"home_pdf"|"scan_file","upload_state": "pending"|"stored"|"discarded"|"queued"|"processing"|"processed"|"failed"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -3314,7 +3406,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "account_status": ["unconfirmed", "pending", "profile_incomplete", "active", "suspended"],"app_role": ["owner", "admin", "teacher", "tutor", "corrector", "student", "parent"],"attendance_status": ["present", "late", "absent"],"booking_status": ["awaiting_payment", "paid", "cancel_requested", "refunded", "part_refunded", "cancelled", "expired"],"exam_format": ["in_person", "online", "both"],"exam_status": ["draft", "published", "cancelled", "completed"],"exception_kind": ["no_code", "unknown_code", "other_exam", "not_expected", "duplicate", "missing_pages", "uncoded_family_page", "mixed_versions", "poor_quality", "late", "name_visible", "processing_failed"],"job_state": ["queued", "running", "done", "failed"],"marking_kind": ["live", "second", "seed", "practice", "remark"],"marking_mode": ["whole", "by_question"],"page_role": ["answer", "cover", "blank", "information"],"page_state": ["matched", "blank", "duplicate", "unmatched", "rejected"],"paper_download_kind": ["home", "print_pack", "reprint", "admin_preview"],"paper_kind": ["paper", "insert"],"result_status": ["present", "absent", "withdrawn", "incomplete", "disqualified"],"results_state": ["none", "prepared", "scheduled", "published", "withdrawn"],"script_source": ["home", "centre"],"script_state": ["receiving", "checking", "needs_attention", "verified", "ready_to_mark", "marking", "marked", "checked", "final", "withdrawn", "void"],"sitting_mode": ["centre", "home"],"subject_kind": ["school", "entrance"],"submission_state": ["draft", "checking", "received", "needs_attention", "rejected"],"upload_kind": ["home_photo", "home_pdf", "scan_file"],"upload_state": ["pending", "stored", "discarded", "queued", "processing", "processed", "failed"]
+            "account_status": ["unconfirmed", "pending", "profile_incomplete", "active", "suspended"],"app_role": ["owner", "admin", "teacher", "tutor", "corrector", "student", "parent"],"attendance_status": ["present", "late", "absent"],"booking_status": ["awaiting_payment", "paid", "cancel_requested", "refunded", "part_refunded", "cancelled", "expired"],"exam_format": ["in_person", "online", "both"],"exam_status": ["draft", "published", "cancelled", "completed"],"exception_kind": ["no_code", "unknown_code", "other_exam", "not_expected", "duplicate", "missing_pages", "uncoded_family_page", "mixed_versions", "poor_quality", "late", "name_visible", "processing_failed"],"job_state": ["queued", "running", "done", "failed"],"marking_kind": ["live", "second", "seed", "practice", "remark"],"marking_mode": ["whole", "by_question"],"page_role": ["answer", "cover", "blank", "information"],"page_state": ["matched", "blank", "duplicate", "unmatched", "rejected"],"paper_download_kind": ["home", "print_pack", "reprint", "admin_preview"],"paper_kind": ["paper", "insert"],"remark_state": ["requested", "paid", "marking", "done", "refused", "cancelled"],"result_status": ["present", "absent", "withdrawn", "incomplete", "disqualified"],"results_state": ["none", "prepared", "scheduled", "published", "withdrawn"],"script_source": ["home", "centre"],"script_state": ["receiving", "checking", "needs_attention", "verified", "ready_to_mark", "marking", "marked", "checked", "final", "withdrawn", "void"],"sitting_mode": ["centre", "home"],"subject_kind": ["school", "entrance"],"submission_state": ["draft", "checking", "received", "needs_attention", "rejected"],"upload_kind": ["home_photo", "home_pdf", "scan_file"],"upload_state": ["pending", "stored", "discarded", "queued", "processing", "processed", "failed"]
           }
         }
 } as const
