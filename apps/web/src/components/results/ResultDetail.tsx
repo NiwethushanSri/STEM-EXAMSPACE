@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { Badge } from "@/components/AppShell";
+import { RemarkBox } from "@/components/results/RemarkBox";
 import { ResultScript } from "@/components/results/ResultScript";
 import { StatementButton } from "@/components/results/StatementButton";
+import { remarkBoxShown } from "@/lib/remarks";
 import { SITTING_MODE_LABEL } from "@/lib/exam-form";
 import { formatLondon } from "@/lib/money";
 import {
@@ -119,6 +121,8 @@ export function ResultDetail({ result: r, script, forChild }: { result: MyResult
       )}
 
       <StatementButton result={r} />
+
+      {remarkBoxShown(r.state, r.remark) && <RemarkBox bookingId={r.bookingId} remark={r.remark} />}
 
       <section aria-label="Your script">
         <h2 className="mb-2 font-semibold">Your script</h2>

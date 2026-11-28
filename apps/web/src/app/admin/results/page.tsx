@@ -45,6 +45,11 @@ async function Body() {
 
   return (
     <Card title="Exams with marking approved or results">
+      <p className="mb-3 text-sm">
+        <Link href="/admin/results/remarks" className="text-blue-700 underline">
+          Re-mark requests
+        </Link>
+      </p>
       {exams.length === 0 ? (
         <p className="text-sm text-slate-700">No exam has approved marking yet. Approve an exam&apos;s marking first, then prepare its results here.</p>
       ) : (

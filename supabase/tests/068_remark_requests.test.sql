@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(50);
+select plan(51);
 select tests.assert_no_owner();
 
 -- ---------------------------------------------------------------------------------------------
@@ -405,11 +405,11 @@ insert into res values ('a6_late', pg_temp.ask('stuA6', 'a:6'));
 update public.exam_results set first_published_at = first_published_at + interval '20 days' where exam_id = pg_temp.k('a');
 
 select is(pg_temp.r('one_a1_requested') -> 'remark',
-  jsonb_build_object('state', 'requested', 'fee_pence', 500, 'can_request', false, 'closes_at', pg_temp.closes('a'), 'requested_at', now(),
+  jsonb_build_object('request_id', pg_temp.rq('a:1'), 'state', 'requested', 'fee_pence', 500, 'can_request', false, 'closes_at', pg_temp.closes('a'), 'requested_at', now(),
     'done_at', null, 'changed', null),
   'my_result_shows_the_request_and_no_admin_note: while it waits for payment: its state, its fee, when it was asked for and when re-marks close');
 select is(array[(pg_temp.r('one_a1_done') -> 'remark')::text, (pg_temp.r('one_a1_done') = pg_temp.r('one_a1_done_par'))::text],
-  array[jsonb_build_object('state', 'done', 'fee_pence', 500, 'can_request', false, 'closes_at', pg_temp.closes('a'), 'requested_at', now(),
+  array[jsonb_build_object('request_id', pg_temp.rq('a:1'), 'state', 'done', 'fee_pence', 500, 'can_request', false, 'closes_at', pg_temp.closes('a'), 'requested_at', now(),
     'done_at', now() + interval '1 day', 'changed', true)::text, 'true'],
   'my_result_shows_the_request_and_no_admin_note: once done, when and whether the mark changed, the same for A and A''s parent');
 select is(array[pg_temp.r('one_a2') #>> '{remark,state}', pg_temp.r('one_a2') #>> '{remark,can_request}', pg_temp.r('one_a4') #>> '{remark,state}',
@@ -417,7 +417,7 @@ select is(array[pg_temp.r('one_a2') #>> '{remark,state}', pg_temp.r('one_a2') #>
   array['refused', 'false', 'refused', 'false'],
   'my_result_shows_the_request_and_no_admin_note: a refused request shows as refused, with no new one offered');
 select is(array[(pg_temp.r('one_a6') -> 'remark')::text, jsonb_typeof(pg_temp.r('one_a3') -> 'remark')],
-  array[jsonb_build_object('state', null, 'fee_pence', 500, 'can_request', true, 'closes_at', pg_temp.closes('a'), 'requested_at', null,
+  array[jsonb_build_object('request_id', null, 'state', null, 'fee_pence', 500, 'can_request', true, 'closes_at', pg_temp.closes('a'), 'requested_at', null,
     'done_at', null, 'changed', null)::text, 'null'],
   'my_result_shows_the_request_and_no_admin_note: with no request, a present candidate is offered one at the fee; an absent one is offered none');
 select is(array[pg_temp.r('one_a6_late') #>> '{remark,can_request}', (pg_temp.r('one_a6_late') #>> '{remark,closes_at}')::timestamptz::text,
@@ -429,10 +429,14 @@ select is(array[pg_temp.keys(pg_temp.r('one_a1_done')), pg_temp.keys(pg_temp.r('
     pg_temp.keys(pg_temp.r('one_a6') -> 'remark'), pg_temp.keys(pg_temp.r('one_a2') -> 'remark')],
   array['booking_id,cohort,exam_code,exam_title,first_name,grade,index_number,max_total,ok,percentage,published_at,questions,rank,'
         || 'rank_cohort,remark,remarked,sitting,starts_at,state,status,subject,total,version',
-        pg_temp.keyset(array['state', 'fee_pence', 'can_request', 'closes_at', 'requested_at', 'done_at', 'changed']),
-        pg_temp.keyset(array['state', 'fee_pence', 'can_request', 'closes_at', 'requested_at', 'done_at', 'changed']),
-        pg_temp.keyset(array['state', 'fee_pence', 'can_request', 'closes_at', 'requested_at', 'done_at', 'changed'])],
-  'my_result_shows_the_request_and_no_admin_note: my_result has Task 6''s keys and remark, and remark exactly its seven');
+        pg_temp.keyset(array['request_id', 'state', 'fee_pence', 'can_request', 'closes_at', 'requested_at', 'done_at', 'changed']),
+        pg_temp.keyset(array['request_id', 'state', 'fee_pence', 'can_request', 'closes_at', 'requested_at', 'done_at', 'changed']),
+        pg_temp.keyset(array['request_id', 'state', 'fee_pence', 'can_request', 'closes_at', 'requested_at', 'done_at', 'changed'])],
+  'my_result_shows_the_request_and_no_admin_note: my_result has Task 6''s keys and remark, and remark exactly its eight');
+select is(array[pg_temp.r('one_a1_requested') #>> '{remark,request_id}', pg_temp.r('one_a1_done_par') #>> '{remark,request_id}',
+    jsonb_typeof(pg_temp.r('one_a6') #> '{remark,request_id}'), pg_temp.code(pg_temp.one('parB', 'a:1'))],
+  array[pg_temp.rq('a:1')::text, pg_temp.rq('a:1')::text, 'null', 'not_found'],
+  'my_result_gives_the_family_its_request_id: A and A''s parent see the request''s id, it is null with no request, and an outsider is told not_found');
 select is(pg_temp.found_in(concat_ws(' ', pg_temp.r('one_a1_requested'), pg_temp.r('one_a1_cancelled'), pg_temp.r('one_a1_done'),
       pg_temp.r('one_a2'), pg_temp.r('one_a4'), pg_temp.r('a1_ask'), pg_temp.r('a1_again'), pg_temp.r('a1_cancel'), pg_temp.r('b1'),
       pg_temp.r('a4_ask'), pg_temp.r('a5_free'))::text,
@@ -511,7 +515,7 @@ select is(array[pg_temp.code(pg_temp.r('wd_a')), pg_temp.r('a6_wd')::text, (pg_t
         '{"ok": false, "code": "being_checked"}'],
   'refused_when_results_withdrawn: withdrawn, then prepared again, a request is refused being_checked and none is offered');
 select is(array[pg_temp.r('one_a1_wd') ->> 'state', coalesce(pg_temp.r('one_a1_wd') ->> 'total', 'null'), (pg_temp.r('one_a1_wd') -> 'remark')::text],
-  array['being_checked', 'null', jsonb_build_object('state', 'done', 'fee_pence', 500, 'can_request', false, 'closes_at', pg_temp.closes('a'),
+  array['being_checked', 'null', jsonb_build_object('request_id', pg_temp.rq('a:1'), 'state', 'done', 'fee_pence', 500, 'can_request', false, 'closes_at', pg_temp.closes('a'),
     'requested_at', now(), 'done_at', now() + interval '1 day', 'changed', null)::text],
   'refused_when_results_withdrawn: while being checked, A''s request shows its state but not whether the mark changed, and no total');
 

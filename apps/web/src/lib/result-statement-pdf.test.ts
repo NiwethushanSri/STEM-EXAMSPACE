@@ -30,6 +30,7 @@ const result = (o: Partial<MyResult> = {}): MyResult => ({
   publishedAt: "2026-11-25T10:00:00Z",
   version: 1,
   remarked: false,
+  remark: null,
   ...o,
 });
 
