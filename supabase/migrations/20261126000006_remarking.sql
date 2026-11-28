@@ -6,12 +6,15 @@
 -- is_marker_for), not paused on the exam, with no declared conflict or tutor link and no "name seen" for the candidate
 -- (a name_seen exclusion on any piece of any script of theirs), who never had a marking or a hold of any other kind on
 -- any piece of the script, in any state (first, second, practice or seeded marking, taken back or set aside included),
--- closed no review of it, and are not the subject's lead when the script has any review (Ruling R14, as for a second
--- pass: the lead may have seen its marking through a review). Admins are never markers (is_marker_for).
+-- nor a re-mark of it taken back from them (4A Ruling R22: they have seen the script), closed no review of it, and are
+-- not the subject's lead when the script has any review (Ruling R14, as for a second pass: the lead may have seen its
+-- marking through a review). Admins are never markers (is_marker_for).
 --
 -- The re-mark is one remark assignment and marking per piece of the script, held by the re-marker with no time limit
 -- (as an admin's assignment). It never comes through Next script, nor through marking_assign (Phase 3: live and second
--- only), and nothing hands it to anyone else. The re-marker marks blind on the usual screen: a remark pass works on
+-- only). An admin may take it back with a reason (remark_take_back, 4A Ruling R22: the marker is away, lost their
+-- approval, declared a conflict or saw a name): the request is paid again and goes to another marker; the work taken
+-- back is not paid, as Phase 3B's take-back. The re-marker marks blind on the usual screen: a remark pass works on
 -- the exam's approved, closed marking while its re-mark may still be given to them (the remark branch of
 -- marking_units_allowed: the request is marking and theirs, the results are published, the script is checked and not
 -- taken back, the piece not on hold, and they still meet Call 17), and is closed as marking is otherwise
@@ -50,6 +53,14 @@
 --     not_found, invalid_state (not paid: requested, already marking, done, refused, cancelled), being_checked, not_ready
 --     (the script is not checked, was taken back, has no piece or a piece on hold), marker_not_allowed (Call 17).
 --     Audited remark_assigned ("<marker name>: <n> piece(s)").
+--   remark_take_back(p_request, p_reason) (admins, 4A Ruling R22): marking -> paid; {ok, state, taken_back} (the pieces
+--     whose remark pass was taken back). Refused, in this order: forbidden, invalid_input, reason_required (3 to 300
+--     characters, script_resolution_reason), not_found, invalid_state (not marking: done is final). On each piece of the
+--     script, in id order, Phase 3's take-back of a pass (marking_unit_take_back, kind remark; marking_take_back itself
+--     takes live and second passes only and refuses an approved exam): the re-marker's holds end and their remark
+--     markings in progress or submitted are set aside (taken_back), so they are not paid. The request loses its marker
+--     and assigned_at; the marker is not offered it again (remark_marker_ok). Audited remark_taken_back
+--     ("<marker name>: <reason>").
 --   Internal (no client role, the service role included): remark_marker_ok(p_script, p_marker) (Call 17, above);
 --     remark_finish(p_script) (the finish, above; the caller holds the locks).
 --   script_notices kind remark_done (booking_id and exam_id), once per booking (script_notices_once_per_remark). It is a
@@ -79,11 +90,12 @@
 -- Looked at and left alone: marking_next, marking_units_offered, marking_units_free, marking_units_pick (live, second,
 --   practice and seed only; a closed exam is refused first); marking_assign (live and second only); marking_give_back
 --   (refused marking_closed on a closed exam: a re-mark is not given back, and the list offers no give-back for a closed
---   exam); marking_my_work (a held remark pass lists its exam, closed, with no Next script, and the piece to open, with
---   the keys of any piece); marking_save (its refusals come from marking_work_blocked; after submit it calls
---   marking_after_change, which does nothing for a re-mark); marking_after_submit (nothing for a re-mark);
---   marking_picture_paths (its first branch is marking_work_blocked); marking_name_visible (a seen name stays
---   reportable on an approved exam, Ruling R22); marking_approval_blocks, marking_approval_get; marker_payable.
+--   exam; an admin takes it back instead, remark_take_back); marking_my_work (a held remark pass lists its exam,
+--   closed, with no Next script, and the piece to open, with the keys of any piece); marking_save (its refusals come
+--   from marking_work_blocked; after submit it calls marking_after_change, which does nothing for a re-mark);
+--   marking_after_submit (nothing for a re-mark); marking_picture_paths (its first branch is marking_work_blocked);
+--   marking_name_visible (a seen name stays reportable on an approved exam, Phase 3B's Ruling R22);
+--   marking_approval_blocks, marking_approval_get; marker_payable.
 -- Nothing family-facing carries a mark, a marker or another candidate: the email names the exam only, and my_result
 --   reads the published snapshot (Ruling R13) and the request's state (Ruling R21).
 --
@@ -94,6 +106,11 @@
 --   remark_assign: the marker's key (shared, as marking_assign), the exam's marking row (share), its results row
 --     (share: a withdrawal waits), the booking's lock, the script's row, its pieces in id order, then the request (for
 --     update); then the assignments and markings it makes.
+--   remark_take_back: the re-marker's key (shared), the exam's marking row (share), its results row (share), the
+--     booking's lock, the script's row, its pieces in id order, their remark markings in id order (for update), then the
+--     request (for update); the assignments and markings are then ended and set aside. A completing submit and a
+--     take-back take turns on these: whichever is second finds the request done (invalid_state) or its marking set aside
+--     (conflict).
 --   marking_submit of a remark marking (the completing submit): the marker's key (shared), the exam's marking row
 --     (share), its results row (update: a withdrawal, a correction or another re-mark's finish of the exam waits), the
 --     booking's lock, the script's row, its pieces in id order, their remark markings in id order (its own among them);
@@ -146,11 +163,13 @@ as $$
                       join public.bookings wb on wb.id = ws.booking_id
                       where x.marker_id = p_marker and x.reason = 'name_seen' and wb.student_id = b.student_id)
       -- Never marked, second-marked or held the script: no marking and no hold of theirs of any other kind on any of
-      -- its pieces, in any state.
+      -- its pieces, in any state; and (4A Ruling R22) no re-mark of it taken from them: only their re-mark that stands
+      -- (in progress or submitted, held until submitted) does not count.
       and not exists (select 1 from public.markings m join public.marking_units w on w.id = m.unit_id
-                      where w.script_id = s.id and m.marker_id = p_marker and m.kind <> 'remark')
+                      where w.script_id = s.id and m.marker_id = p_marker and (m.kind <> 'remark' or m.status = 'set_aside'))
       and not exists (select 1 from public.marking_assignments a join public.marking_units w on w.id = a.unit_id
-                      where w.script_id = s.id and a.marker_id = p_marker and a.kind <> 'remark')
+                      where w.script_id = s.id and a.marker_id = p_marker
+                        and (a.kind <> 'remark' or (a.ended_at is not null and a.end_reason is distinct from 'submitted')))
       -- Never reviewed it: no review of it closed by them, and (Ruling R14) not the subject's lead when it has a review.
       and not exists (select 1 from public.marking_reviews r join public.marking_units w on w.id = r.unit_id
                       where w.script_id = s.id and r.closed_by = p_marker)
@@ -1097,6 +1116,74 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------------------------
+-- remark_take_back (4A Ruling R22): see the header.
+-- ---------------------------------------------------------------------------------------------
+create function public.remark_take_back(p_request uuid, p_reason text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_reason text := public.script_resolution_reason(p_reason);
+  v_q public.remark_requests%rowtype;
+  v_x public.scripts%rowtype;
+  v_n int := 0;
+  u record;
+begin
+  if not public.is_staff_admin() then
+    return jsonb_build_object('ok', false, 'code', 'forbidden');
+  end if;
+  if p_request is null then
+    return jsonb_build_object('ok', false, 'code', 'invalid_input');
+  end if;
+  if v_reason is null then
+    return jsonb_build_object('ok', false, 'code', 'reason_required');
+  end if;
+  select * into v_q from public.remark_requests q where q.id = p_request;
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'not_found');
+  end if;
+
+  -- The locks (see the header), then the request's state on what they hold.
+  if v_q.marker_id is not null then
+    perform pg_advisory_xact_lock_shared(hashtextextended('marker:' || v_q.marker_id::text, 0));
+  end if;
+  perform 1 from public.exam_marking m where m.exam_id = v_q.exam_id for share;
+  perform 1 from public.exam_results er where er.exam_id = v_q.exam_id for share;
+  perform public.script_bookings_lock(array[v_q.booking_id]);
+  select * into v_x from public.scripts s where s.booking_id = v_q.booking_id for no key update;
+  perform 1 from public.marking_units w where w.script_id = v_x.id order by w.id for update;
+  perform 1 from public.markings m
+  where m.kind = 'remark' and m.unit_id in (select w.id from public.marking_units w where w.script_id = v_x.id)
+  order by m.id
+  for update;
+  select * into v_q from public.remark_requests q where q.id = p_request for update;
+  if v_q.state <> 'marking' then
+    return jsonb_build_object('ok', false, 'code', 'invalid_state');
+  end if;
+
+  -- Phase 3's take-back of a pass, piece by piece: the re-marker's holds end and their remark markings, in progress or
+  -- submitted, are set aside (taken_back), so they are not paid (marker_payable) and they are not offered the script
+  -- again (remark_marker_ok).
+  for u in select w.id from public.marking_units w where w.script_id = v_x.id order by w.id loop
+    if public.marking_unit_take_back(u.id, 'remark') then
+      v_n := v_n + 1;
+    end if;
+  end loop;
+  update public.remark_requests q set state = 'paid', marker_id = null, assigned_at = null where q.id = v_q.id;
+  insert into public.audit_log (actor_id, action, target_type, target_id, reason)
+  values (v_actor, 'remark_taken_back', 'remark_request', v_q.id,
+    format('%s: %s',
+      coalesce((select coalesce(nullif(btrim(p.first_name || ' ' || p.last_name), ''), 'Marker ' || left(p.id::text, 8))
+                from public.profiles p where p.id = v_q.marker_id), 'no marker'),
+      v_reason));
+  return jsonb_build_object('ok', true, 'state', 'paid', 'taken_back', v_n);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------------------------
 -- Privileges. The internal functions are for definer callers only; the admin functions for signed-in users (each
 -- checks for an admin). Functions made again by create or replace keep theirs (restated).
 -- ---------------------------------------------------------------------------------------------
@@ -1112,9 +1199,11 @@ revoke execute on function public.marking_review_accept(uuid, text) from public,
 revoke execute on function public.marking_submit(uuid, int, timestamptz) from public, anon;
 revoke execute on function public.remark_markers(uuid) from public, anon;
 revoke execute on function public.remark_assign(uuid, uuid) from public, anon;
+revoke execute on function public.remark_take_back(uuid, text) from public, anon;
 grant execute on function public.marking_unit_open(uuid, timestamptz) to authenticated;
 grant execute on function public.mark_scheme_path_allowed(text) to authenticated;
 grant execute on function public.marking_review_accept(uuid, text) to authenticated;
 grant execute on function public.marking_submit(uuid, int, timestamptz) to authenticated;
 grant execute on function public.remark_markers(uuid) to authenticated;
 grant execute on function public.remark_assign(uuid, uuid) to authenticated;
+grant execute on function public.remark_take_back(uuid, text) to authenticated;

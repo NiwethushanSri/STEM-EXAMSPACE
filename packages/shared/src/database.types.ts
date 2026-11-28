@@ -2767,6 +2767,9 @@ isOneToOne: false
 "remark_request":
 { Args: { "p_booking": string,"p_now"?: string,"p_reason"?: string }; Returns: Json
                            },
+"remark_take_back":
+{ Args: { "p_reason": string,"p_request": string }; Returns: Json
+                           },
 "remarks_list":
 { Args: { "p_exam"?: string }; Returns: Json
                            },
