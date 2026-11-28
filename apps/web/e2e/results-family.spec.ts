@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { ANON_KEY, SUPABASE_URL, createAccount, signInUI, svc, type TestAccount } from "./admin";
+import { ANON_KEY, SUPABASE_URL, cleanupKeepingRecords, createAccount, signInUI, svc, type TestAccount } from "./admin";
 import { makeLead, nextAs, seedMarkingExam, type Login } from "./marking";
 import { noSidewaysScroll } from "./scripts";
 
@@ -19,6 +19,12 @@ const REASON = `REASON-${crypto.randomUUID().slice(0, 8)}`;
 const GRADES = [{ grade: "A", min_mark: 18 }, { grade: "B", min_mark: 10 }, { grade: "C", min_mark: 0 }];
 /** The paper has three questions out of 5, 4 and 15. null is "No response". */
 const MARKS: (number | null)[][] = [[5, null, 12], [5, 4, 8], [4, 3, 10], [3, 3, 9], [2, 2, 5]];
+
+/** Signs in through the page and waits until it has left the sign-in page, so the next page.goto does not cancel the sign-in. */
+async function signIn(page: Page, who: Login): Promise<void> {
+  await signInUI(page, who.email, who.password);
+  await page.waitForURL((u) => !u.pathname.startsWith("/login"));
+}
 
 async function as<T>(who: Login, fn: (c: SupabaseClient) => Promise<T>): Promise<T> {
   const client = createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -64,19 +70,15 @@ async function markUnit(marker: Login, unitId: string, marks: (number | null)[])
   });
 }
 
-/** The lead marker changes the marks of some questions of a submitted piece (by position among the questions), with a
- * reason: those questions then read "Changed on review". */
+/** The lead marker changes the final marks of some questions of a checked piece (by position among the questions), with a
+ * reason: those questions then read "Changed on review". Written with the service key, as the lead's own review writes
+ * them (source "lead", their id, a reason): a piece that is already checked has no screen a lead can open it on. */
 async function review(lead: Login, unitId: string, changes: Record<number, number>): Promise<void> {
-  await as(lead, async (c) => {
-    const opened = await c.rpc("marking_unit_open", { p_unit: unitId });
-    const o = opened.data as { ok?: boolean; marking: { id: string; rev: number }; structure: { questions: { id: string; parent_id: string | null }[] } };
-    if (o?.ok !== true) throw new Error(`marking_unit_open failed: ${JSON.stringify(opened.data ?? opened.error)}`);
-    const parents = new Set(o.structure.questions.flatMap((q) => (q.parent_id ? [q.parent_id] : [])));
-    const leaves = o.structure.questions.filter((q) => !parents.has(q.id));
-    const ops = Object.entries(changes).map(([i, mark]) => ({ op: "mark", question_id: leaves[Number(i)].id, mark, na: false }));
-    const saved = await c.rpc("marking_save", { p_marking: o.marking.id, p_rev: o.marking.rev, p_ops: ops, p_reason: REASON });
-    if (saved.error || saved.data?.ok !== true) throw new Error(`marking_save failed: ${saved.error?.message ?? JSON.stringify(saved.data)}`);
-  });
+  const unit = (await svc().from("marking_units").select("exam_id").eq("id", unitId).single()).data!;
+  const leaves = (await svc().from("exam_questions").select("id, position").eq("exam_id", unit.exam_id).is("parent_id", null).order("position")).data ?? [];
+  const rows = Object.entries(changes).map(([i, mark]) => ({ unit_id: unitId, question_id: leaves[Number(i)].id, mark, not_attempted: false, source: "lead", set_by: lead.id, reason: REASON }));
+  const written = await svc().from("final_marks").upsert(rows, { onConflict: "unit_id,question_id" });
+  if (written.error) throw new Error(`final mark change failed: ${written.error.message}`);
 }
 
 type Exam = { examId: string; title: string; admin: Login; markers: Login[]; students: { firstName: string; lastName: string; indexNumber: string }[]; studentIds: string[]; units: string[] };
@@ -88,9 +90,15 @@ async function resultsExam(n: number, tag: string, publish: boolean, change = fa
   for (let i = 0; i < n; i++) units.push(await mark(s.marker, s.examId, MARKS[i]));
   // The lead marker changes the first candidate's first and last questions (the second stays "No response").
   if (change) await review(await makeLead(s.examId), units[0], { 0: 4, 2: 12 });
-  // The students get names no other page may show.
+  // The students get names no other page may show. Candidate i + 1 is the one whose piece was marked with MARKS[i]: the
+  // next script a marker is given is not always the first student's, so the candidates are found through their pieces.
   const ids = (await svc().from("student_details").select("profile_id, index_number").in("index_number", s.students.map((x) => x.indexNumber))).data ?? [];
-  const studentIds = s.students.map((x) => ids.find((r) => r.index_number === x.indexNumber)!.profile_id as string);
+  const studentIds: string[] = [];
+  for (const u of units) {
+    const piece = (await svc().from("marking_units").select("scripts(bookings(student_id))").eq("id", u).single()).data as unknown as { scripts: { bookings: { student_id: string } } };
+    studentIds.push(piece.scripts.bookings.student_id);
+  }
+  const students = studentIds.map((id) => s.students.find((x) => x.indexNumber === ids.find((r) => r.profile_id === id)!.index_number)!);
   for (const [i, id] of studentIds.entries()) await svc().from("profiles").update({ first_name: `${tag}${i + 1}First`, last_name: `${tag}${i + 1}Last` }).eq("id", id);
   await call(s.admin, "marking_approve", { p_exam: s.examId });
   await call(s.admin, "results_prepare", { p_exam: s.examId });
@@ -99,7 +107,7 @@ async function resultsExam(n: number, tag: string, publish: boolean, change = fa
     const v = (await svc().from("exam_results").select("version").eq("exam_id", s.examId).single()).data!.version as number;
     await call(s.admin, "results_publish", { p_exam: s.examId, p_version: v });
   }
-  return { examId: s.examId, title: s.title, admin: s.admin, markers: s.markers, students: s.students.map((x, i) => ({ ...x, firstName: `${tag}${i + 1}First`, lastName: `${tag}${i + 1}Last` })), studentIds, units };
+  return { examId: s.examId, title: s.title, admin: s.admin, markers: s.markers, students: students.map((x, i) => ({ ...x, firstName: `${tag}${i + 1}First`, lastName: `${tag}${i + 1}Last` })), studentIds, units };
 }
 
 const bookingOf = async (examId: string, studentId: string) => (await svc().from("bookings").select("id").eq("exam_id", examId).eq("student_id", studentId).single()).data!.id as string;
@@ -154,9 +162,14 @@ function watch(page: Page) {
   });
 }
 
+// The accounts that can go are removed; those the database keeps for ever (published results) are renamed "kept-...".
+test.afterAll(async () => {
+  await cleanupKeepingRecords();
+});
+
 test("a parent reads both children's published results and not the unpublished exam", async ({ page }) => {
   watch(page);
-  await signInUI(page, parent.email, parent.password);
+  await signIn(page, parent);
   await expect(page).toHaveURL(/\/parent$/);
   await expect(page.getByTestId("result-row").first()).toBeVisible();
   await page.goto("/account/results");
@@ -171,7 +184,7 @@ test("a parent reads both children's published results and not the unpublished e
 
 test("one result: total, grade, rank, the marks table, the script with its ticks, and no secrets", async ({ page }) => {
   watch(page);
-  await signInUI(page, parent.email, parent.password);
+  await signIn(page, parent);
   await page.goto(`/account/results/${bookingA}`);
   await expect(page.getByTestId("result-total")).toContainText("out of 24");
   await expect(page.getByTestId("result-grade")).not.toHaveText("–");
@@ -194,13 +207,13 @@ test("one result: total, grade, rank, the marks table, the script with its ticks
 });
 
 test("a small cohort says too few to compare", async ({ page }) => {
-  await signInUI(page, parent.email, parent.password);
+  await signIn(page, parent);
   await page.goto(`/account/results/${bookingB}`);
   await expect(page.getByTestId("result-rank")).toHaveText("Too few candidates to compare.");
 });
 
 test("Download results statement saves a PDF", async ({ page }) => {
-  await signInUI(page, parent.email, parent.password);
+  await signIn(page, parent);
   await page.goto(`/account/results/${bookingA}`);
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download results statement" }).click()]);
   expect(download.suggestedFilename()).toMatch(/^results-statement-.*\.pdf$/);
@@ -211,7 +224,7 @@ test("Download results statement saves a PDF", async ({ page }) => {
 });
 
 test("another_familys_booking_is_not_found", async ({ page }) => {
-  await signInUI(page, other.email, other.password);
+  await signIn(page, other);
   await page.goto(`/account/results/${bookingA}`);
   await expect(page.getByText("This page could not be found")).toBeVisible();
   // Exactly what a booking that does not exist gets.
@@ -222,7 +235,7 @@ test("another_familys_booking_is_not_found", async ({ page }) => {
 
 test("withdrawn results say they are being checked", async ({ page }) => {
   await call(b.admin, "results_withdraw", { p_exam: b.examId, p_reason: REASON });
-  await signInUI(page, parent.email, parent.password);
+  await signIn(page, parent);
   await page.goto(`/account/results/${bookingB}`);
   await expect(page.getByText("These results are being checked again.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Download results statement" })).toHaveCount(0);
@@ -235,11 +248,11 @@ const ASK_REASON = `ASKREASON-${crypto.randomUUID().slice(0, 8)}`;
 test("a parent asks for a re-mark with a reason, is told the fee, cancels, and asks again", async ({ page }) => {
   // Re-marks open when the admin sets a fee.
   await call(a.admin, "remark_fee_set", { p_exam: a.examId, p_fee_pence: 500, p_reason: "Fee set for the test" });
-  await signInUI(page, remarkParent.email, remarkParent.password);
+  await signIn(page, remarkParent);
   await page.goto(`/account/results/${bookingR}`);
   await expect(page.getByTestId("remark-text")).toContainText("You can ask for a re-mark until");
   await page.getByRole("button", { name: "Ask for a re-mark" }).click();
-  await expect(page.getByText("The fee is £5.00.")).toBeVisible();
+  await expect(page.locator("p:not([data-testid])", { hasText: "The fee is £5.00." })).toBeVisible();
   await page.getByLabel("Why do you want a re-mark? (optional)").fill(ASK_REASON);
   await page.getByRole("button", { name: "Confirm the request" }).click();
   await expect(page.getByTestId("remark-text")).toContainText("The fee of £5.00 is due.");
@@ -249,6 +262,7 @@ test("a parent asks for a re-mark with a reason, is told the fee, cancels, and a
   await page.getByRole("button", { name: "Ask for a re-mark" }).click();
   await page.getByLabel("Why do you want a re-mark? (optional)").fill(ASK_REASON);
   await page.getByRole("button", { name: "Confirm the request" }).click();
+  await expect(page.getByTestId("remark-text")).toContainText("The fee of £5.00 is due.");
   // After a fresh load the request can still be cancelled: the page holds its id.
   await page.reload();
   await expect(page.getByTestId("remark-text")).toContainText("The fee of £5.00 is due.");
@@ -259,7 +273,7 @@ test("the admin records payment and assigns a marker; the marker marks it; the p
   test.setTimeout(300_000);
   // The admin, in the browser: Record payment, then Assign a marker.
   const marker = a.markers[1];
-  await signInUI(page, a.admin.email, a.admin.password);
+  await signIn(page, a.admin);
   await page.goto(`/admin/results/remarks?exam=${a.examId}`);
   const row = page.getByTestId("remark-row").filter({ hasText: ASK_REASON });
   await expect(row).toContainText("Waiting for payment");
@@ -275,7 +289,7 @@ test("the admin records payment and assigns a marker; the marker marks it; the p
   // The marker finds it in their list like any other, and marks it.
   const markerCtx = await browser.newContext();
   const markerPage = await markerCtx.newPage();
-  await signInUI(markerPage, marker.email, marker.password);
+  await signIn(markerPage, marker);
   await markerPage.goto("/marking");
   await expect(markerPage.getByText(a.title).first()).toBeVisible();
   await markerCtx.close();
@@ -284,7 +298,7 @@ test("the admin records payment and assigns a marker; the marker marks it; the p
   await markUnit(marker, unit, [5, 4, 12]);
 
   // The parent sees Re-marked, the new total and a sentence, and nothing of who marked it.
-  await signInUI(page, remarkParent.email, remarkParent.password);
+  await signIn(page, remarkParent);
   await page.goto(`/account/results/${bookingR}`);
   await expect(page.getByText("Re-marked", { exact: true })).toBeVisible();
   await expect(page.getByTestId("result-total")).toContainText("21 out of 24");

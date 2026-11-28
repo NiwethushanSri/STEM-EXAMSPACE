@@ -196,7 +196,7 @@ export function RemarksTable({ rows, more, initialExam }: { rows: RemarkRow[]; m
       {shown.length === 0 ? (
         <p className="text-sm text-slate-700">{rows.length === 0 ? "No re-mark has been asked for yet." : "No request matches these filters."}</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table data-testid="remarks-table" className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
               <tr>

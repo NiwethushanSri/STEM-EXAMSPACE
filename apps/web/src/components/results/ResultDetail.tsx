@@ -93,7 +93,7 @@ export function ResultDetail({ result: r, script, forChild }: { result: MyResult
       {r.questions.length > 0 && (
         <section aria-label="Marks by question">
           <h2 className="mb-2 font-semibold">Marks by question</h2>
-          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <div className="relative overflow-x-auto rounded-lg border border-slate-200 bg-white">
             <table data-testid="marks-table" className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
