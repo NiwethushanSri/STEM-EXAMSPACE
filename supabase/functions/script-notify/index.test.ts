@@ -566,3 +566,74 @@ Deno.test("results_published_email_carries_no_marks", async () => {
     else Deno.env.set("SITE_URL", site);
   }
 });
+
+const remarkDone: Notice = {
+  id: 12,
+  kind: "remark_done",
+  recipients: [
+    { profile_id: "u-s", email: "student@example.test", first_name: "Zanzibar" },
+    { profile_id: "u-p", email: "parent@example.test", first_name: "Pat" },
+  ],
+  exam: "GCSE Maths Paper 1",
+  script_number: null,
+  submission_seq: null,
+  at: "2031-08-30T09:00:00Z",
+  page_count: 0,
+  pages: [],
+  exception_kind: null,
+  count: 1,
+  alert_kind: null,
+};
+
+Deno.test("remark_done_email_carries_no_marks", async () => {
+  await quiet(async () => {
+    // The database lists the student and the parents linked when it is sent (4A migration 006), as for results.
+    const db = fakeDb([remarkDone]);
+    const sent: { to: string; template: string; data: Record<string, string> }[] = [];
+    const h = makeHandler(deps({
+      svc: () => db.svc,
+      send: (to, template, data) => (sent.push({ to, template, data }), Promise.resolve(true)),
+    }));
+    const body = await (await h(req())).json();
+    assertEquals(body, { notices: 1, sent: 2, failed: 0, given_up: 0 });
+    assertEquals(sent.map((s) => [s.to, s.template]), [
+      ["student@example.test", "remark_done"],
+      ["parent@example.test", "remark_done"],
+    ]);
+    assertEquals(db.marks, [{ id: 12, ok: true }]);
+    // The exam's title only: no mark, total, grade, rank, marker, script or name.
+    assertEquals(sent[0].data, { exam_title: "GCSE Maths Paper 1" });
+  });
+
+  const site = Deno.env.get("SITE_URL");
+  Deno.env.set("SITE_URL", "https://exams.example.test/");
+  try {
+    // Even when it is handed the totals by mistake, the email shows none of them.
+    const mail = _renderForTest("remark_done", {
+      exam_title: "GCSE Maths Paper 1",
+      total_before: "20",
+      total_after: "15",
+      total: "15",
+      max_total: "24",
+      changed: "true",
+      grade: "B",
+      rank: "5",
+      marker_name: "Remy Twozq",
+      name: "Zanzibar",
+      script_number: "S-ABC-0003",
+    });
+    const link = "https://exams.example.test/account/results";
+    assertEquals(mail.subject, "Re-mark finished: GCSE Maths Paper 1");
+    assert(mail.html.includes("The re-mark of GCSE Maths Paper 1 is finished. Sign in to see the result."), mail.html);
+    assert(mail.html.includes(`href="${link}"`), mail.html);
+    // Apart from the exam's title and the link, the text carries no number at all, so none from the re-mark.
+    const rest = mail.html.replaceAll("GCSE Maths Paper 1", "").replaceAll(link, "");
+    assert(!/\d/.test(rest), rest);
+    for (const w of ["Zanzibar", "Remy", "Twozq", "S-ABC", "grade", "rank", "changed"]) {
+      assert(!mail.html.includes(w) && !mail.subject.includes(w), w);
+    }
+  } finally {
+    if (site === undefined) Deno.env.delete("SITE_URL");
+    else Deno.env.set("SITE_URL", site);
+  }
+});

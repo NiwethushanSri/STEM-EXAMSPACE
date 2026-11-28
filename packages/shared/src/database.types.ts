@@ -2728,6 +2728,9 @@ isOneToOne: false
 "reject_student_tx":
 { Args: { "p_actor": string,"p_student": string }; Returns: string
                            },
+"remark_assign":
+{ Args: { "p_marker": string,"p_request": string }; Returns: Json
+                           },
 "remark_cancel":
 { Args: { "p_request": string }; Returns: Json
                            },
@@ -2737,8 +2740,17 @@ isOneToOne: false
 "remark_fee_set":
 { Args: { "p_exam": string,"p_fee_pence": number,"p_reason"?: string }; Returns: Json
                            },
+"remark_finish":
+{ Args: { "p_script": string }; Returns: boolean
+                           },
 "remark_mark_paid":
 { Args: { "p_note": string,"p_request": string }; Returns: Json
+                           },
+"remark_marker_ok":
+{ Args: { "p_marker": string,"p_script": string }; Returns: boolean
+                           },
+"remark_markers":
+{ Args: { "p_request": string }; Returns: Json
                            },
 "remark_pounds":
 { Args: { "p_pence": number }; Returns: string
