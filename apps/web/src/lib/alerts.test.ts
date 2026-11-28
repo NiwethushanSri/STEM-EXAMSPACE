@@ -380,7 +380,7 @@ describe("resultsAlerts", () => {
       ["amber", "4 re-mark requests wait."],
       ["amber", "2 re-mark fees are due back."],
     ]);
-    expect(alerts.map((a) => a.href)).toEqual(["/admin/results", "/admin/results", "/admin/results/remarks", "/admin/results/remarks"]);
+    expect(alerts.map((a) => a.href)).toEqual(["/admin#results-failed", "/admin/results", "/admin/results/remarks", "/admin/results/remarks"]);
     expect(redFirst([...alerts].reverse())[0].tone).toBe("red");
   });
 
@@ -399,5 +399,6 @@ describe("resultsAlerts", () => {
       "1 re-mark request waits.",
       "1 re-mark fee is due back.",
     ]);
+    expect(resultsAlerts(one)[0].href).toBe(`/admin/results/${EXAM}`);
   });
 });
