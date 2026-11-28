@@ -7,13 +7,13 @@ import { noSidewaysScroll } from "./scripts";
 // What families read (Phase 4A Task 7): a parent of two children reads their published results and the annotated script,
 // downloads the statement, and is told nothing of anyone else. Serial, against the local stack.
 //
-// Published results are frozen by the database (result_versions refuses every update and delete, the owner included, and
-// results name their exam, booking, script and student), so this spec cannot remove what it makes: the exams, scripts,
-// bookings and accounts stay in the local database. It therefore runs only when E2E_RESULTS_LEAVES_ROWS=1 says that is
-// wanted.
-test.skip(process.env.E2E_RESULTS_LEAVES_ROWS !== "1", "publishes results, which the database never lets go of: set E2E_RESULTS_LEAVES_ROWS=1");
+// Published results are frozen by the database (result_versions refuses every update and delete), so this spec cannot
+// remove what it makes: the exams, scripts, bookings and accounts stay in the local database (rebuilt with
+// "npx supabase db reset --local"). Everything it makes is unique to the run. It runs on the local stack only.
+test.skip(!/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(SUPABASE_URL), "publishes results, which the database never lets go of: local stack only");
 test.describe.configure({ mode: "serial" });
 
+const RUN = crypto.randomUUID().slice(0, 6).replace(/[0-9]/g, "x");
 const LEAD_NOTE = `LEADNOTE-${crypto.randomUUID().slice(0, 8)}`;
 const REASON = `REASON-${crypto.randomUUID().slice(0, 8)}`;
 const GRADES = [{ grade: "A", min_mark: 18 }, { grade: "B", min_mark: 10 }, { grade: "C", min_mark: 0 }];
@@ -116,9 +116,9 @@ const bodies: string[] = [];
 
 test.beforeAll(async () => {
   test.setTimeout(600_000);
-  a = await resultsExam(5, "Alpha", true, true);
-  b = await resultsExam(2, "Bravo", true);
-  u = await resultsExam(1, "Unpub", false);
+  a = await resultsExam(5, `Alpha${RUN}`, true, true);
+  b = await resultsExam(2, `Bravo${RUN}`, true);
+  u = await resultsExam(1, `Unpub${RUN}`, false);
   childA = a.studentIds[0];
   childB = b.studentIds[0];
   parent = await createAccount({ role: "parent", status: "active", firstName: "Pat" });
