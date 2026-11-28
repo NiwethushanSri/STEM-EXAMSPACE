@@ -29,8 +29,9 @@ Phase 3B checked the marking and let an admin approve it. Phase 4A turns approve
   - **Batch totals** you check before signing off: candidates by status, average, lower and upper quartile, spread in 10% bands, and the grade counts.
   - **Grade boundaries**: 1 to 15 grades, top first, each a label of 1 to 10 characters and its lowest mark. Below the lowest is "U". "Preview" shows how many candidates fall in each grade (all, centre, home) before "Save boundaries". Without boundaries, results show marks and percentage only. Boundaries are locked while results are scheduled or published.
   - **Set status** on any candidate: absent, incomplete, disqualified, or back to automatic, with a reason of 3 to 300 characters. After publication this corrects that one candidate's row and families see a new version.
-  - **"I have checked these totals", then "Sign off and publish".** "Publish at" takes a UK date and time up to 30 days ahead; empty publishes now. Publishing is refused if anything changed since you looked (a status, a boundary, a late script, the approval): "The results changed since you checked them. Check them again." A scheduled publication is made by a job that runs every minute. If the marking approval was withdrawn or went stale before the time, nothing is published, and the admin home says so in red.
-  - **"Cancel the scheduled publication"** and **"Withdraw results"** (a reason; families then read "These results are being checked again."). The marking approval can be withdrawn only while results are not published or scheduled.
+  - **"I have checked these totals", then "Sign off and publish".** "Publish at" takes a UK date and time up to 30 days ahead; empty publishes now. These are offered only while the results are prepared: withdrawn results must be prepared again first, and the page says so. Publishing is refused if anything changed since you looked. A status, a boundary or a new preparation gives "The results changed since you checked them. Check them again." A script that arrived or changed after the marking was approved gives "A script arrived or changed after the marking was approved. Withdraw the approval and approve it again first." An approval withdrawn before you signed off gives "Approve this exam's marking first."
+  - **A scheduled publication** is made by a job that runs every minute, with the same checks. If a script arrived or changed, or a booking was cancelled, before the time, nothing is published: the results go back to prepared, and the admin home says so in red until you publish them, set a new time or prepare them again. If the job itself fails, the results stay scheduled, the admin home says so in red, and the job tries again every minute until it publishes them or you cancel the publication.
+  - **"Cancel the scheduled publication"** and **"Withdraw results"** (a reason; families then read "These results are being checked again."). The marking approval cannot be withdrawn while results are scheduled or published: it is refused with "These results are published. Withdraw them first." Cancel the scheduled publication or withdraw the results first.
   - **"Download CSV"** of every candidate with names and each question's mark. Every download is recorded in the audit log.
 - **Re-mark requests** (/admin/results/remarks): each request with its state. "Record payment" (a reason, for example "Paid in cash at the centre"), "Assign a marker" (only markers approved for the subject, not paused, with no conflict, no tutor link and no name seen for that candidate, and who never marked or checked this script), "Take back" (a stuck re-mark goes back to waiting, and the work taken away is not paid), "Refuse" (a paid request that is refused owes its fee back) and "Record refund". Each exam's fee is set on its results page (£0 allowed); until you set one, families cannot ask.
 - **The admin home page** has a new "Results" card: "Exams to prepare", "Scheduled to publish", "Published in the last 14 days" and "Re-marks waiting", the exams set to publish at a time, and alerts, red first:
@@ -72,6 +73,8 @@ Choices made while building, because the plan left them open (4A rulings and own
 8. **Two children with the same first name share one heading** on a parent's results list, because the list tells children apart by first name only. A parent whose children share a first name sees both under one heading.
 9. **Results a family reads are what was published**, never the live row. A change you make and have not published is not visible to anyone, and a withdrawn candidate row shows its status and no marks.
 10. **Prepared again after a withdrawal still reads "being checked"** to families until it is published again.
+11. **The results statement names the candidate by first name only, with their index number:** do you want their full name on it?
+12. **A re-marker who reports a name showing on the page is not paid for the re-mark pieces they already submitted:** is that right, or should those pieces be paid?
 
 ## Deploy order
 
@@ -92,7 +95,7 @@ Do not deploy until you give the go-ahead.
 
 **Steps**
 
-1. **Migrations 20261126000001 to 20261126000008, in one push** (`npm run db:push`, by your go-ahead only), after Phase 3B's. 001 adds the tables for results, boundaries and published versions; 002 prepares results; 003 publishes them and adds the minute job `results-tick`; 004 is what families read; 005 re-mark requests; 006 re-marking; 007 gives a family's re-mark request an id so a request can be cancelled after a page reload; 008 the admin home's figures. Push them together.
+1. **Migrations 20261126000001 to 20261126000009, in one push** (`npm run db:push`, by your go-ahead only), after Phase 3B's. 001 adds the tables for results, boundaries and published versions; 002 prepares results; 003 publishes them and adds the minute job `results-tick`; 004 is what families read; 005 re-mark requests; 006 re-marking; 007 gives a family's re-mark request an id so a request can be cancelled after a page reload; 008 the admin home's figures; 009 the final review's fixes (see "Fixed after the final review"). Push them together.
 2. **Edge Functions: deploy the new `result-pictures` function and redeploy every function** (`npm run fn:deploy`), because the shared email code changed (the results and re-mark emails were added). No new secret is needed. `result-pictures` needs a signed-in caller (its entry in supabase/config.toml says so).
 3. **The website.** The made-up student and parent pages go with it. Task 1 of this part (real homes, made-up pages removed) can go out earlier on its own, if you want it before 1 December.
 
@@ -108,7 +111,7 @@ The processing server did not change in this part.
 - `select jobname, schedule from cron.job where jobname = 'results-tick';` returns one row, `* * * * *`.
 - `select rolconfig from pg_roles where rolname in ('authenticated', 'service_role');` still shows `statement_timeout=8s` and `statement_timeout=5min`.
 
-**Staging.** The separate staging copy for visitors (the Ireland project you created) holds the structure only up to Task 7 of this part. It needs a second migration push, 20261126000001 to 20261126000008, by you, before it matches this version.
+**Staging.** The separate staging copy for visitors (the Ireland project you created) has nothing loaded yet. Before pushing, run `npx supabase migration list` against staging to see what is there. Then push this branch, so that every migration up to 20261126000009 goes in. You do this yourself, with your password.
 
 ## Owner actions
 
@@ -123,14 +126,34 @@ The processing server did not change in this part.
 
 On the local test copy only, on 27 and 28 November 2026, one suite at a time, on a computer that had between 0.4 and 2.3 GB of memory free (so some gates below could not be met):
 
-- **Database tests: 70 files and 4,809 checks, all passing, but run one file at a time**, not as the single `npm run db:test:local` command, because that needs 1.5 GB free and the computer rarely had it. One file (057, the marking check's timing test) failed once while memory was low and passed on its own (102 of 102), as it did in earlier tasks. The timing tests are only trusted with 2 GB free, so they still gate the deploy. The new file is 070 (the admin home's results figures, 15 checks). Before this run the local database was rebuilt from nothing with every migration in order, 20261126000001 to 20261126000008 included, and that worked first time.
+- **Database tests: 70 files and 4,809 checks, all passing, but run one file at a time**, not as the single `npm run db:test:local` command, because that needs 1.5 GB free and the computer rarely had it. One file (057, the marking check's timing test) failed once while memory was low and passed on its own (102 of 102), as it did in earlier tasks. The timing tests are only trusted with 2 GB free, so they still gate the deploy. The new file is 070 (the admin home's results figures, 15 checks). Before this run the local database was rebuilt from nothing with every migration in order, 20261126000001 to 20261126000008 included, and that worked first time. The final review's migration, 20261126000009, was then added on top with `npx supabase migration up --local` (see "Fixed after the final review" for its test runs).
 - **Edge Function tests: 201 passed, 0 failed, 1 skipped,** with the local functions server running (it was stopped afterwards).
 - **Website tests: 635 passed; shared code tests: 234 passed.** Type checks of the website and the shared code: clean. The linter: no errors (2 old warnings about `<img>`).
 - **The website build** (with the local test copy's address and key, into its own folder): built. It stops once on Next.js's security notice and builds on the second run, as before; Next.js was not upgraded. The type check had to leave out the git-ignored folder `apps/web/.next/dev/types`, which your dev server writes and which still holds route types for pages that were deleted. Nothing in it was deleted, and `tsconfig.json` was put back after each build. `e2e-local.mjs` now leaves that folder out of its own build the same way.
 - **Browser tests, on a stand-in site on port 3006 (not your dev server on port 3005), one file at a time:** the new `results-admin.spec.ts` 7 of 7; `results-family.spec.ts` 8 of 8 (including the re-mark steps); `auth.spec.ts` 29 of 29; `admin-recovery.spec.ts` 6 of 6; `attendance.spec.ts` 11 of 11; `bookings-family.spec.ts` 15 of 15. These ran with between 1.5 and 2.2 GB of memory free.
 - **What the browser tests found and fixed along the way:** the admin results tables made the page scroll sideways at 820 pixels wide (a hidden "Actions" label sat outside its table's scroll box); student and parent homes had lost the "Delete my account" button that the old home page carried, so it is back at the foot of each home; two specs had set-up mistakes (a sign-in cancelled by the next page load, and marks given to the wrong candidate); `auth.spec.ts` had port 3005 written into one test; and the other specs' "no test accounts left" check failed once results specs had left students that nobody can delete. The results specs now rename those accounts "kept-..." so that check still works.
-- **Not run:** the rest of the browser tests (the whole `e2e:local` run needs 3 GB), the iPad, and a real phone. The new pages were checked at 1440, 820 and 390 pixels wide in the test browser (no sideways scroll), not on a real phone or iPad.
+- **Not run:** the rest of the browser tests (the whole `e2e:local` run needs 3 GB), the iPad, and a real phone.
+- **Page widths checked (no sideways scroll), in the test browser only:** the admin results pages and the admin home at 1440, 820 and 390 pixels wide; the family results pages at 1440, 768 and 390. After the final review the family results test was changed to check 1440, 820 and 390, as planned, but it has not been run since, because the computer had well under 2 GB free; the full browser run gate covers it. No test checks the widths of the new student and parent homes. Nothing was checked on a real phone or iPad.
 - **Timing, from earlier tasks:** publishing 1,500 candidates took about 0.8 to 1.1 seconds with 0.8 to 1.3 GB free, so it is not authoritative.
+
+## Fixed after the final review
+
+The last review of the whole part, on 28 November, found one thing to fix before merging and a few small ones. All are fixed in migration 20261126000009 and the website:
+
+- **A family sees only the marks drawn on a page as it is turned now.** If staff turn a page after it was marked, the ticks, crosses and notes drawn before the turn no longer show on the page or in the notes under it. Markers and the lead marker already could not see them.
+- **A failed scheduled publication is cleared when you act.** Setting a new time, or preparing the results again, clears it, so the red alert goes then and not only once the results are published.
+- **If the minute job itself fails on an exam, you are told.** The results stay scheduled, the admin home and the exam page say "Something went wrong when it was due. It is tried again every minute.", and the job keeps trying. Once it publishes them, or you cancel the publication, the alert goes.
+- **The alert for one exam** now reads "Results for 1 exam were not published at their time."
+- **Withdrawn results no longer offer "Sign off and publish"**, which was always refused. The page says to prepare the results again before publishing them.
+- **A re-mark is not given to a marker once a correction has made the candidate absent, incomplete or disqualified.** The admin is told "Only a marked script can be re-marked.", and the request waits, paid, for you to refuse it.
+- **The family results test now checks for sideways scroll at 1440, 820 and 390 pixels wide**, as planned (it checked 768, not 820).
+- **These notes** now say exactly what happens to the marking approval while results are scheduled or published, how to push to staging, which migrations go in (001 to 009), which page widths were really checked, and four new limits and questions.
+
+Tested on the local test copy on 28 November, one file at a time, with 0.4 to 1.2 GB of memory free:
+
+- **Database tests after 009:** 065 33 of 33, 066 34 of 34 (its timing check included), 067 47 of 47, 068 51 of 51, 069 47 of 47, 070 17 of 17. Each new check failed before 009 was applied and passed after it. 064 passed 31 of 33. Its two failing checks count every row in the results tables, and the local copy now also holds the rows that earlier browser tests left behind; it passed 33 of 33 in the earlier run on the rebuilt copy (above). No table changed in 009. Two checks in 069 counted the same way; they now count only the rows the test makes.
+- **Website tests: 635 passed; shared code tests: 237 passed.** Type checks of the website (leaving out `apps/web/.next/dev/types`, as before) and the shared code: clean. The linter: no errors (the same 2 old warnings).
+- **Not run:** the family results browser test at its new widths (it needs 2 GB free), the single `npm run db:test:local`, the full browser run, and the Edge Function tests (no function changed).
 
 ## Known limits
 
@@ -145,6 +168,8 @@ On the local test copy only, on 27 and 28 November 2026, one suite at a time, on
 - **A family's results list is capped at 500.**
 - **The timing tests are sensitive to memory on this computer** and gate the deploy (above).
 - **The new browser tests (results-admin.spec.ts and the re-mark steps of results-family.spec.ts) were checked against the local stand-in server only.** The new pages have not been seen on a real phone or iPad.
+- **Withdrawn results do not show on the admin home;** the results list (/admin/results) shows each exam's state.
+- **If a correction makes a candidate absent while their re-mark is under way, take the re-mark back and refuse it;** the system stops only a re-mark that has not yet been given to a marker.
 
 ### Settled in this part
 

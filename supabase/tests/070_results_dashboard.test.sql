@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(15);
+select plan(17);
 select tests.assert_no_owner();
 
 -- ---------------------------------------------------------------------------------------------
@@ -8,7 +8,8 @@ select tests.assert_no_owner();
 -- from other work, so every count is compared with the one taken before this file's fixtures ("d0"), and lists are
 -- looked up by exam.
 -- Fixtures (tests.results_exam; every exam is approved, with a results row only once prepared):
---   a: results_exam(1, 0): prepared, then a failed publication recorded, then published.
+--   a: results_exam(1, 0): prepared; a failed publication recorded, then scheduled again and cancelled; recorded again,
+--      then prepared again; recorded again, then published (the final review: the admin acting clears the failure).
 --   b: results_exam(1, 0): prepared and scheduled for 3 days ahead.
 --   c: results_exam(1, 0): published, then its publication moved back 20 days.
 --   e: results_exam(1, 0): prepared and left.
@@ -59,6 +60,16 @@ create function pg_temp.bset(p_exam text) returns jsonb language sql as $$
     '[{"grade": "A", "min_mark": 20}]', 'Boundaries.')) $$;
 create function pg_temp.pub(p_exam text, p_at timestamptz default null) returns jsonb language sql as $$
   select pg_temp.as('admin', format('select public.results_publish(%L, %L, %L)', pg_temp.k(p_exam), pg_temp.ver(p_exam), p_at)) $$;
+create function pg_temp.cancel(p_exam text) returns jsonb language sql as $$
+  select pg_temp.as('admin', format('select public.results_publish_cancel(%L)', pg_temp.k(p_exam))) $$;
+-- A failed publication recorded on the exam's results, as the minute job records one (as postgres).
+create function pg_temp.fail(p_exam text) returns void language sql as $$
+  update public.exam_results set publish_failed_at = now() - interval '1 hour', publish_failed_reason = 'results_changed'
+  where exam_id = pg_temp.k(p_exam) $$;
+-- The exam's failure fields, as postgres ('null null' once cleared).
+create function pg_temp.failure(p_exam text) returns text language sql stable as $$
+  select concat_ws(' ', coalesce(x.publish_failed_at::text, 'null'), coalesce(x.publish_failed_reason, 'null'))
+  from public.exam_results x where x.exam_id = pg_temp.k(p_exam) $$;
 -- A re-mark request on a candidate's result, as postgres.
 create function pg_temp.remark(p_cand text, p_state public.remark_state, p_marker uuid, p_refund boolean) returns void language sql as $$
   insert into public.remark_requests (booking_id, exam_id, result_id, requested_by, requested_at, fee_pence, state, marker_id, refund_due)
@@ -122,10 +133,10 @@ select is((pg_temp.as('admin', format('select public.results_dashboard(%L)', now
   'dashboard_counts_each_state: the 14 days are counted from the clock given (p_now)');
 
 -- ---------------------------------------------------------------------------------------------
--- failed_publication_is_listed_until_published
+-- failed_publication_is_listed_until_the_admin_acts (the final review): an exam whose publication failed is listed until
+-- its results are published, scheduled again or prepared again; each of those clears the failure.
 -- ---------------------------------------------------------------------------------------------
-update public.exam_results set publish_failed_at = now() - interval '1 hour', publish_failed_reason = 'results_changed'
-where exam_id = pg_temp.k('a');
+select pg_temp.fail('a');
 select pg_temp.dash('d5');
 select is(array[(pg_temp.entry('d5', 'failed', 'a') ->> 'reason'), pg_temp.keys(pg_temp.entry('d5', 'failed', 'a')),
     (pg_temp.entry('d5', 'failed', 'a') ->> 'failed_at')::timestamptz::text,
@@ -134,17 +145,39 @@ select is(array[(pg_temp.entry('d5', 'failed', 'a') ->> 'reason'), pg_temp.keys(
     (jsonb_array_length(pg_temp.r('d5') -> 'failed') - jsonb_array_length(pg_temp.r('d0') -> 'failed'))::text],
   array['results_changed', 'exam_id,failed_at,reason,title', (select x.publish_failed_at::text from public.exam_results x where x.exam_id = pg_temp.k('a')),
     (select x.publish_failed_at::text from public.exam_results x where x.exam_id = pg_temp.k('a')), 'not listed', 'not listed', '1'],
-  'failed_publication_is_listed_until_published: an exam whose publication failed is listed with when and why, and the others are not');
+  'failed_publication_is_listed_until_the_admin_acts: an exam whose publication failed is listed with when and why, and the others are not');
 select is(pg_temp.diff('d5', 'd0', 'prepared'), 2,
-  'failed_publication_is_listed_until_published: a failed exam is still a prepared exam');
+  'failed_publication_is_listed_until_the_admin_acts: a failed exam is still a prepared exam');
 
+insert into res values ('sched_a', pg_temp.pub('a', now() + interval '1 day'));
+select pg_temp.dash('d5s');
+insert into res values ('cancel_a', pg_temp.cancel('a'));
+select pg_temp.dash('d5c');
+select is(array[pg_temp.code(pg_temp.r('sched_a')), pg_temp.r('sched_a') ->> 'state', pg_temp.failure('a'),
+    coalesce(pg_temp.entry('d5s', 'failed', 'a')::text, 'not listed'), (pg_temp.entry('d5s', 'scheduled', 'a') is not null)::text,
+    pg_temp.code(pg_temp.r('cancel_a')), coalesce(pg_temp.entry('d5c', 'failed', 'a')::text, 'not listed'),
+    (jsonb_array_length(pg_temp.r('d5c') -> 'failed') - jsonb_array_length(pg_temp.r('d0') -> 'failed'))::text],
+  array['ok', 'scheduled', 'null null', 'not listed', 'true', 'ok', 'not listed', '0'],
+  'failed_publication_is_listed_until_the_admin_acts: scheduled again, the failure is cleared and the exam leaves the list '
+  || '(and stays off it once the new time is cancelled)');
+
+select pg_temp.fail('a');
+select pg_temp.dash('d5f');
+insert into res values ('prep_a2', pg_temp.prep('a'));
+select pg_temp.dash('d5p');
+select is(array[pg_temp.entry('d5f', 'failed', 'a') ->> 'reason', pg_temp.code(pg_temp.r('prep_a2')), pg_temp.failure('a'),
+    coalesce(pg_temp.entry('d5p', 'failed', 'a')::text, 'not listed'), pg_temp.diff('d5p', 'd0', 'prepared')::text],
+  array['results_changed', 'ok', 'null null', 'not listed', '2'],
+  'failed_publication_is_listed_until_the_admin_acts: prepared again, the failure is cleared and the exam leaves the list');
+
+select pg_temp.fail('a');
 insert into res values ('pub_a', pg_temp.pub('a'));
 select pg_temp.dash('d6');
 select is(array[pg_temp.code(pg_temp.r('pub_a')), coalesce(pg_temp.entry('d6', 'failed', 'a')::text, 'not listed'),
     (jsonb_array_length(pg_temp.r('d6') -> 'failed') - jsonb_array_length(pg_temp.r('d0') -> 'failed'))::text,
     pg_temp.diff('d6', 'd0', 'published_recent')::text],
   array['ok', 'not listed', '0', '2'],
-  'failed_publication_is_listed_until_published: once the exam is published it is not listed any more');
+  'failed_publication_is_listed_until_the_admin_acts: once the exam is published it is not listed any more');
 
 -- ---------------------------------------------------------------------------------------------
 -- remark_counts

@@ -19,6 +19,8 @@ const REASON = `REASON-${crypto.randomUUID().slice(0, 8)}`;
 const GRADES = [{ grade: "A", min_mark: 18 }, { grade: "B", min_mark: 10 }, { grade: "C", min_mark: 0 }];
 /** The paper has three questions out of 5, 4 and 15. null is "No response". */
 const MARKS: (number | null)[][] = [[5, null, 12], [5, 4, 8], [4, 3, 10], [3, 3, 9], [2, 2, 5]];
+/** The widths the family pages are checked at for sideways scroll (Task 7): desktop, iPad and phone. */
+const WIDTHS = [1440, 820, 390] as const;
 
 /** Signs in through the page and waits until it has left the sign-in page, so the next page.goto does not cancel the sign-in. */
 async function signIn(page: Page, who: Login): Promise<void> {
@@ -179,7 +181,7 @@ test("a parent reads both children's published results and not the unpublished e
   await expect(page.getByTestId("result-row")).toHaveCount(2);
   await expect(page.getByText(u.title)).toHaveCount(0);
   await expect(page.getByText(u.students[0].firstName)).toHaveCount(0);
-  await noSidewaysScroll(page, "the results list");
+  await noSidewaysScroll(page, "the results list", WIDTHS);
 });
 
 test("one result: total, grade, rank, the marks table, the script with its ticks, and no secrets", async ({ page }) => {
@@ -197,7 +199,7 @@ test("one result: total, grade, rank, the marks table, the script with its ticks
   await expect(page.locator('[data-annotation-kind="tick"]').first()).toBeAttached();
   await page.getByRole("button", { name: "Next page" }).click();
   await expect(page.getByText("Well set out").first()).toBeVisible();
-  await noSidewaysScroll(page, "a result");
+  await noSidewaysScroll(page, "a result", WIDTHS);
 
   const text = await page.content();
   for (const secret of [LEAD_NOTE, REASON, ...a.students.slice(1).flatMap((s) => [s.firstName, s.lastName, s.indexNumber])]) {
@@ -256,7 +258,7 @@ test("a parent asks for a re-mark with a reason, is told the fee, cancels, and a
   await page.getByLabel("Why do you want a re-mark? (optional)").fill(ASK_REASON);
   await page.getByRole("button", { name: "Confirm the request" }).click();
   await expect(page.getByTestId("remark-text")).toContainText("The fee of £5.00 is due.");
-  await noSidewaysScroll(page, "a requested re-mark");
+  await noSidewaysScroll(page, "a requested re-mark", WIDTHS);
   await page.getByRole("button", { name: "Cancel the request" }).click();
   await expect(page.getByRole("button", { name: "Ask for a re-mark" })).toBeVisible();
   await page.getByRole("button", { name: "Ask for a re-mark" }).click();

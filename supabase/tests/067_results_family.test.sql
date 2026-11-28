@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(46);
+select plan(47);
 select tests.assert_no_owner();
 
 -- ---------------------------------------------------------------------------------------------
@@ -10,7 +10,9 @@ select tests.assert_no_owner();
 --   a:  results_exam(5, 5): home 24, 22, 20, 18, 16 and centre 14, 12, 10, 8, 6; published. A = a:1 (home, 24, 1st of 5
 --       at home), B = a:2. After publication A's piece gets a first and a second marking (each with a lead note and a
 --       send-back note), a closed review with a reason (the second marking stands), annotations on both markings (one
---       deleted) and the second marking as its final marking.
+--       deleted) and the second marking as its final marking. A's page 2 was turned (rotation 90) after the second
+--       marker first drew on it: what they drew before the turn (rotation 0, a tick and a note) is still there,
+--       undeleted (the final review's Important 1).
 --   n:  results_exam(1, 0), never prepared.   pr: results_exam(1, 0), prepared.
 --   sc: results_exam(1, 0), scheduled a day ahead, then published by the minute job.
 --   w:  results_exam(5, 0), a day earlier than the others: published, withdrawn, prepared again, published again.
@@ -215,11 +217,15 @@ insert into kv select 'q1', q.id from public.exam_questions q where q.exam_id = 
 select pg_temp.marking('mA1', pg_temp.k('uA'), 'live', 'm1', 'LEAD-NOTE-FIRST-zq', 'SENT-BACK-FIRST-zq');
 select pg_temp.marking('mA2', pg_temp.k('uA'), 'second', 'm2', 'LEAD-NOTE-SECOND-zq', 'SENT-BACK-SECOND-zq');
 select pg_temp.ann('mA1', (pg_temp.pages('a:1'))[1], 0, 'cross', 0.11, 0.12, null, null, pg_temp.k('q1'));
-select pg_temp.ann('mA1', (pg_temp.pages('a:1'))[2], 0, 'text', 0.13, 0.14, null, 'FIRST-LAYER-NOTE-zq', null);
+select pg_temp.ann('mA1', (pg_temp.pages('a:1'))[2], 90, 'text', 0.13, 0.14, null, 'FIRST-LAYER-NOTE-zq', null);
 select pg_temp.ann('mA2', (pg_temp.pages('a:1'))[1], 0, 'tick', 0.21, 0.22, null, null, pg_temp.k('q1'));
 select pg_temp.ann('mA2', (pg_temp.pages('a:1'))[2], 90, 'text', 0.31, 0.32, null, 'Well set out', null);
 select pg_temp.ann('mA2', (pg_temp.pages('a:1'))[3], 0, 'pen', 0.41, 0.42, '[[0.41, 0.42], [0.45, 0.46]]', null, null);
 select pg_temp.ann('mA2', (pg_temp.pages('a:1'))[1], 0, 'text', 0.51, 0.52, null, 'DELETED-NOTE-zq', null, true);
+-- Page 2 turned after the second marker first drew on it; their marks from before the turn are kept, not deleted.
+update public.script_pages set rotation = 90 where id = (pg_temp.pages('a:1'))[2];
+select pg_temp.ann('mA2', (pg_temp.pages('a:1'))[2], 0, 'tick', 0.33, 0.34, null, null, pg_temp.k('q1'));
+select pg_temp.ann('mA2', (pg_temp.pages('a:1'))[2], 0, 'text', 0.35, 0.36, null, 'STALE-NOTE-zq', null);
 update public.marking_units set final_marking_id = pg_temp.k('mA2') where id = pg_temp.k('uA');
 insert into public.marking_reviews (exam_id, unit_id, kind, marking_id, second_marking_id, state, outcome, reason, opened_at, closed_by, closed_at)
 values (pg_temp.k('a'), pg_temp.k('uA'), 'difference', pg_temp.k('mA1'), pg_temp.k('mA2'), 'closed', 'second_stands',
@@ -445,6 +451,21 @@ select is(pg_temp.r('scr_a') -> 'pages',
     jsonb_build_object('page_id', (pg_temp.pages('a:1'))[2], 'number', 2, 'has_picture', true),
     jsonb_build_object('page_id', (pg_temp.pages('a:1'))[3], 'number', 3, 'has_picture', true)),
   'result_script_has_no_note_or_marker: the pages of the script''s current version in order, each with its picture');
+
+-- ---------------------------------------------------------------------------------------------
+-- annotations_drawn_before_the_page_was_turned_are_not_shown (the final review's Important 1): as the marking screen and
+-- the lead's review, the family sees only what was drawn on a page as it is turned now. The second marker's tick and
+-- note on page 2 from before it was turned are still there, undeleted, but are not on the page and not among the notes.
+-- ---------------------------------------------------------------------------------------------
+select is(array[
+    (select count(*)::text from public.page_annotations a
+     where a.marking_id = pg_temp.k('mA2') and a.page_id = (pg_temp.pages('a:1'))[2] and a.page_rotation = 0 and a.deleted_at is null),
+    (select sp.rotation::text from public.script_pages sp where sp.id = (pg_temp.pages('a:1'))[2]),
+    array_to_string(pg_temp.xs(pg_temp.r('scr_a')), ','), array_to_string(pg_temp.texts(pg_temp.r('scr_a')), ','),
+    array_to_string(pg_temp.found_in(pg_temp.r('scr_a')::text, array['STALE-NOTE', '0.33', '0.35']), ',')],
+  array['2', '90', '0.21,0.31,0.41', 'Well set out', ''],
+  'annotations_drawn_before_the_page_was_turned_are_not_shown: the tick and the note drawn on page 2 before it was turned '
+  || 'are neither on the page nor among the notes; what was drawn after the turn is');
 
 -- ---------------------------------------------------------------------------------------------
 -- script_is_the_final_markings_layer: the layer shown is the marking the final marks came from (the second marker's

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { resultsMessageFor } from "@stem/shared";
+import { publishFailedMessageFor } from "@stem/shared";
 import { Card } from "@/components/AppShell";
 import { ReasonDialog } from "@/components/papers/ReasonDialog";
 import { cancelPublication, signOffAndPublish, withdrawResults, type ResultsActionResult } from "@/app/admin/results/[examId]/actions";
@@ -15,9 +15,10 @@ const QUIET = "rounded border border-slate-300 px-4 py-2 text-sm font-medium tex
 export type RunAction = (fn: () => Promise<ResultsActionResult>, opts?: { quiet?: boolean }) => Promise<ResultsActionResult>;
 
 /** Sign-off and publication. Prepared (or withdrawn and prepared again): "I have checked these totals" must be ticked
- * before "Sign off and publish", with "Publish at" in UK time (empty publishes now). Scheduled: "Cancel the scheduled
- * publication". Published: "Withdraw results" (a reason). The sign-off sends the version the page showed; the page is
- * keyed by that version, so the tick is gone whenever it changes. */
+ * before "Sign off and publish", with "Publish at" in UK time (empty publishes now). Withdrawn and not prepared again:
+ * no sign-off (the database refuses it), only the sentence saying to prepare the results again first. Scheduled:
+ * "Cancel the scheduled publication". Published: "Withdraw results" (a reason). The sign-off sends the version the page
+ * showed; the page is keyed by that version, so the tick is gone whenever it changes. */
 export function PublishBox({ examId, results: r, busy, run }: { examId: string; results: AdminResults; busy: boolean; run: RunAction }) {
   const [checked, setChecked] = useState(false);
   const [date, setDate] = useState("");
@@ -47,7 +48,7 @@ export function PublishBox({ examId, results: r, busy, run }: { examId: string; 
 
       {r.publishFailedAt && (r.state === "prepared" || r.state === "scheduled") && (
         <div role="alert" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          The scheduled publication on {formatLondon(r.publishFailedAt)} (UK time) did not go ahead. {resultsMessageFor(r.publishFailedReason)}
+          The scheduled publication on {formatLondon(r.publishFailedAt)} (UK time) did not go ahead. {publishFailedMessageFor(r.publishFailedReason)}
         </div>
       )}
       {r.state === "withdrawn" && (
@@ -57,7 +58,7 @@ export function PublishBox({ examId, results: r, busy, run }: { examId: string; 
         </p>
       )}
 
-      {(r.state === "prepared" || r.state === "withdrawn") && (
+      {r.state === "prepared" && (
         <div className="mt-4 space-y-3">
           <label className="flex items-start gap-2 text-sm text-slate-800">
             <input type="checkbox" checked={checked} disabled={busy} onChange={(e) => setChecked(e.target.checked)} className="mt-0.5" />

@@ -487,7 +487,8 @@ export function resultsAlerts(d: ResultsDashboard): StaffAlert[] {
     out.push({
       id: "results-failed",
       tone: "red",
-      text: failed === 1 ? "Results for 1 exam was not published at its time." : `Results for ${failed} exams were not published at their time.`,
+      // "Results ... were": the results are plural whether one exam or several.
+      text: `Results for ${failed} ${failed === 1 ? "exam" : "exams"} were not published at their time.`,
       // One exam: straight to its page. Several: the list on the admin home (the Results card).
       href: failed === 1 ? `/admin/results/${d.failed[0].examId}` : "/admin#results-failed",
     });

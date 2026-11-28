@@ -686,7 +686,8 @@ export function alertMessageFor(code: string | null | undefined, reason?: string
 /** 4A Tasks 3 and 4: failure codes of an exam's results, for admins (results_prepare, results_get, result_status_set,
  * grade_boundaries_preview, grade_boundaries_set, results_export, results_publish, results_publish_cancel,
  * results_withdraw), and the reasons a scheduled publication failed (exam_results.publish_failed_reason:
- * marking_not_approved, approval_stale, results_changed). missing_scripts comes with how many candidates were marked
+ * marking_not_approved, approval_stale, results_changed; the minute job's own error, internal, is said by
+ * publishFailedMessageFor). missing_scripts comes with how many candidates were marked
  * present on the register but have no script. invalid_input is short and names no field (Ruling R8); the two boundary
  * functions' refusals go through boundariesMessageFor, which says what a set of boundaries must be. */
 const resultsMessages: Record<string, string> = {
@@ -714,6 +715,15 @@ export function resultsMessageFor(code: string | null | undefined, count?: numbe
     return `${who} candidates were marked present but have no script. Set their status first.`;
   }
   return code && Object.hasOwn(resultsMessages, code) ? resultsMessages[code] : messages.internal;
+}
+
+/** 4A final review: why a scheduled publication did not go ahead (exam_results.publish_failed_reason), for the admin home
+ * and the exam's results page. internal is the minute job's own error: the results stay scheduled and it tries again
+ * every minute, so it does not say "Please try again" as an action's error does. Every other reason as
+ * resultsMessageFor says it; never a raw code. */
+export function publishFailedMessageFor(reason: string | null | undefined): string {
+  if (reason === "internal") return "Something went wrong when it was due. It is tried again every minute.";
+  return resultsMessageFor(reason);
 }
 
 /** Message for a failure code of the two boundary functions (grade_boundaries_preview, grade_boundaries_set): their
