@@ -529,12 +529,13 @@ select is(array[pg_temp.found_in(pg_temp.mine('parB')::text, array[pg_temp.k('a:
     pg_temp.found_in(pg_temp.one('parB', 'a:2')::text, array[pg_temp.k('a:1')::text, pg_temp.index_of('a:1'), 'GivenA01', 'FamilyA01'])::text],
   array['{}', '{}'],
   'answers_carry_no_other_candidate: B''s parent is told nothing of A, though A sat the same exam');
+-- my_result's remark key was added by Task 8 (20261126000005); 068 tests what it holds.
 select is(array[pg_temp.keys(pg_temp.one('parA', 'a:1')), pg_temp.keys(pg_temp.one('parA', 'a:1') -> 'cohort'),
     pg_temp.keys(pg_temp.one('parA', 'a:1') #> '{questions,0}'), pg_temp.keys(pg_temp.mine('parA')),
     pg_temp.keys(pg_temp.mine('parA') #> '{results,0}'), pg_temp.keys(pg_temp.scr('parA', 'a:1')),
     pg_temp.keys(pg_temp.scr('parA', 'a:1') #> '{pages,0}'), pg_temp.keys(pg_temp.scr('parA', 'a:1') #> '{annotations,0}')],
   array['booking_id,cohort,exam_code,exam_title,first_name,grade,index_number,max_total,ok,percentage,published_at,questions,rank,'
-        || 'rank_cohort,remarked,sitting,starts_at,state,status,subject,total,version',
+        || 'rank_cohort,remark,remarked,sitting,starts_at,state,status,subject,total,version',
         'average,lower_quartile,present,upper_quartile',
         'changed_on_review,cohort_average,label,mark,max_mark,not_attempted,question_id',
         'more,ok,results',
