@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
+import { execFileSync } from "node:child_process";
 import { ANON_KEY, SUPABASE_URL, cleanupKeepingRecords, signInUI } from "./admin";
 import { markAs, nextAs, seedMarkingExam, type Login } from "./marking";
 
@@ -224,4 +225,22 @@ test("a publication is scheduled, shows on the admin home, and is cancelled", as
   await expect(state(page)).toHaveText("Prepared");
   await page.goto("/admin");
   await expect(page.getByTestId("results-scheduled").filter({ hasText: exam.title })).toHaveCount(0);
+});
+
+test("a publication that failed is listed on the admin home and its page says so", async ({ page }) => {
+  // As the minute job leaves an exam whose approval went stale: prepared, with the failure and its reason recorded.
+  // The service role cannot write exam_results (Ruling R25), so the local database is written to directly.
+  execFileSync("docker", ["exec", "supabase_db_STEM-EXAMSPACE", "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c",
+    `update public.exam_results set publish_failed_at = now(), publish_failed_reason = 'approval_stale' where exam_id = '${exam.examId}'`]);
+  await signInAdmin(page);
+  const item = page.getByTestId("results-failed").getByRole("listitem").filter({ hasText: exam.title });
+  await expect(item).toBeVisible();
+  await expect(item).not.toContainText("approval_stale");
+  await expect(page.getByTestId("results-alerts")).toContainText(/not published at (its|their) time/);
+  await item.getByRole("link", { name: "Open" }).click();
+  await expect(page).toHaveURL(new RegExp(`${resultsUrl()}$`));
+  await expect(page.getByText("did not go ahead")).toBeVisible();
+  // Left as it was found, so later runs see only their own failure.
+  execFileSync("docker", ["exec", "supabase_db_STEM-EXAMSPACE", "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c",
+    `update public.exam_results set publish_failed_at = null, publish_failed_reason = null where exam_id = '${exam.examId}'`]);
 });

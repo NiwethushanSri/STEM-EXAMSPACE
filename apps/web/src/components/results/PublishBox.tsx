@@ -45,7 +45,7 @@ export function PublishBox({ examId, results: r, busy, run }: { examId: string; 
         {stateText(r)}
       </p>
 
-      {r.publishFailedAt && r.state === "prepared" && (
+      {r.publishFailedAt && (r.state === "prepared" || r.state === "scheduled") && (
         <div role="alert" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           The scheduled publication on {formatLondon(r.publishFailedAt)} (UK time) did not go ahead. {resultsMessageFor(r.publishFailedReason)}
         </div>

@@ -488,7 +488,8 @@ export function resultsAlerts(d: ResultsDashboard): StaffAlert[] {
       id: "results-failed",
       tone: "red",
       text: failed === 1 ? "Results for 1 exam was not published at its time." : `Results for ${failed} exams were not published at their time.`,
-      href: "/admin/results",
+      // One exam: straight to its page. Several: the list on the admin home (the Results card).
+      href: failed === 1 ? `/admin/results/${d.failed[0].examId}` : "/admin#results-failed",
     });
   }
   if (d.toPrepare > 0) {

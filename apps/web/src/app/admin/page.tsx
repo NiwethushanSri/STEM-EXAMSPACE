@@ -21,6 +21,7 @@ import {
 import { loadExamsMissingPaper, loadExamsRolesUnchecked } from "@/lib/exams-staff";
 import { missingPaperWarning } from "@/lib/print-pack";
 import { formatLondon } from "@/lib/money";
+import { resultsMessageFor } from "@stem/shared";
 import { requireStaff } from "@/lib/staff-gate";
 import { createClient } from "@/lib/supabase/server";
 
@@ -323,6 +324,26 @@ function ResultsDashboardView({ d }: { d: ResultsDashboard }) {
       </div>
 
       {alerts.length > 0 && <StaffAlerts title="Results: needs action" alerts={alerts} testId="results-alerts" />}
+
+      {d.failed.length > 0 && (
+        <div id="results-failed">
+          <Card title="Results not published at their time">
+            <ul className="divide-y divide-slate-100 text-sm" data-testid="results-failed">
+              {d.failed.map((e) => (
+                <li key={e.examId} className="flex items-center justify-between gap-3 py-2.5">
+                  <span>
+                    <span className="font-medium">{e.title}</span> · due {formatLondon(e.failedAt)} (UK time)
+                    <span className="block text-slate-600">{resultsMessageFor(e.reason)}</span>
+                  </span>
+                  <Link href={`/admin/results/${e.examId}`} className="text-blue-700 underline">
+                    Open
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      )}
 
       {d.scheduled.length > 0 && (
         <Card title="Results set to publish">
