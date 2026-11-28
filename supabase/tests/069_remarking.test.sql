@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(45);
+select plan(46);
 select tests.assert_no_owner();
 
 -- ---------------------------------------------------------------------------------------------
@@ -720,18 +720,48 @@ select is(array[pg_temp.code(pg_temp.r('assign_x5_ok1')), pg_temp.code(pg_temp.r
     (select count(*)::text from public.marking_alerts a where a.script_id = pg_temp.script('x:5')),
     (select count(*)::text from public.audit_log a where a.action = 'marking_name_visible' and a.target_id = pg_temp.k('ux5')
        and a.actor_id = pg_temp.uid('ok1')),
-    array_to_string(array(select n from unnest(pg_temp.offered(pg_temp.r('markers_x5'))) n where n in ('ok1', 'ok2') order by n), ','),
+    public.remark_marker_ok(pg_temp.script('x:5'), pg_temp.uid('ok1'))::text, public.remark_marker_ok(pg_temp.script('x:5'), pg_temp.uid('ok2'))::text,
     pg_temp.one('stuX5', 'x:5') #>> '{remark,state}'],
   array['ok', 'ok', 'ok', 'false', '[]', 'checked/t', 'f/checked/none', 'true', '1:16.0:-', '1', 'paid', 'null',
-        'set_aside', '1', '1', '0', '1', 'ok2', 'paid'],
+        'set_aside', '1', '1', '0', '1', 'false', 'true', 'paid'],
   'remark_name_visible_leaves_the_approval_and_result_alone: the name is recorded and the re-mark goes back to the admin; nothing else moves');
+-- Step 1 (Ruling R25): while the name is not masked, nobody is offered or given the re-mark.
+insert into res values ('assign_x5_open', pg_temp.assign('x:5', 'ok2'));
+select is(array[pg_temp.code(pg_temp.r('markers_x5')), pg_temp.code(pg_temp.r('assign_x5_open')), (pg_temp.rrow('x:5')).state::text,
+    (select count(*)::text from public.marking_assignments a where a.unit_id = pg_temp.k('ux5') and a.marker_id = pg_temp.uid('ok2'))],
+  array['name_visible_open', 'name_visible_open', 'paid', '0'],
+  'remark_name_visible_leaves_the_approval_and_result_alone: while the name shows, remark_markers and remark_assign refuse name_visible_open');
+-- Step 2: staff mask it as they do today. The page editor refuses a checked script's page (script_locked), so the mask
+-- staff draw is put on the page as postgres; then staff confirm the exception (script_exception_confirm, which queues a
+-- remask), the worker finishes the remask (as postgres, the picture as it was), and staff check the picture ("The name is
+-- hidden", script_page_marking_checked).
+insert into res values ('areas_x5', pg_temp.as('admin', format(
+  'select public.script_page_set_hidden_areas(%L, ''[{"x": 0.6, "y": 0.02, "w": 0.35, "h": 0.06}]''::jsonb, ''Name box'')',
+  (pg_temp.pages('x:5'))[1])));
+insert into public.script_page_hidden_areas (page_id, x, y, w, h, created_by)
+values ((pg_temp.pages('x:5'))[1], 0.6, 0.02, 0.35, 0.06, pg_temp.uid('admin'));
+insert into res values ('confirm_x5', pg_temp.as('admin', format('select public.script_exception_confirm(%L, ''Masked again'')',
+  (select e.id from public.script_exceptions e where e.page_id = (pg_temp.pages('x:5'))[1] and e.kind = 'name_visible' and e.state = 'open'))));
+insert into snap select 'x5_remask', count(*)::text from public.processing_jobs j
+  join public.script_pages p on p.upload_id = j.upload_id where p.id = (pg_temp.pages('x:5'))[1] and j.kind = 'remask' and j.state = 'queued';
+update public.processing_jobs j set state = 'done', finished_at = now()
+where j.kind = 'remask' and j.state = 'queued' and j.upload_id = (select p.upload_id from public.script_pages p where p.id = (pg_temp.pages('x:5'))[1]);
+insert into res values ('checked_x5', pg_temp.as('admin', format('select public.script_page_marking_checked(%L, %L)', (pg_temp.pages('x:5'))[1],
+  (select p.marking_path from public.script_pages p where p.id = (pg_temp.pages('x:5'))[1]))));
+-- Step 3: the re-mark goes to another marker, who finishes it.
+insert into res values ('markers_x5_masked', pg_temp.markers('x:5'));
 insert into res values ('assign_x5_ok2', pg_temp.assign('x:5', 'ok2'));
 insert into res values ('submit_x5', pg_temp.mark_all('ok2', pg_temp.k('ux5'), array[10, 3, 3, 0, 0]));
 insert into res values ('approval_x5_after', pg_temp.as('admin', format('select public.marking_approval_get(%L)', pg_temp.k('x'))));
-select is(array[pg_temp.code(pg_temp.r('assign_x5_ok2')), pg_temp.code(pg_temp.r('submit_x5')), (pg_temp.rrow('x:5')).state::text,
-    array_to_string(pg_temp.versions('x:5'), ' '), pg_temp.r('approval_x5_after') ->> 'stale', pg_temp.notices('x:5')::text],
-  array['ok', 'ok', 'done', '1:16.0:- 2:16.0:Re-mark', 'false', '1'],
-  'remark_name_visible_leaves_the_approval_and_result_alone: a second marker is assigned and finishes it');
+select is(array[pg_temp.code(pg_temp.r('areas_x5')), pg_temp.code(pg_temp.r('confirm_x5')), pg_temp.s('x5_remask'),
+    pg_temp.code(pg_temp.r('checked_x5')),
+    (select count(*)::text from public.script_exceptions e where e.page_id = (pg_temp.pages('x:5'))[1] and e.kind = 'name_visible' and e.state = 'open'),
+    array_to_string(array(select n from unnest(pg_temp.offered(pg_temp.r('markers_x5_masked'))) n where n in ('ok1', 'ok2') order by n), ','),
+    pg_temp.code(pg_temp.r('assign_x5_ok2')), pg_temp.code(pg_temp.r('submit_x5')), (pg_temp.rrow('x:5')).state::text,
+    array_to_string(pg_temp.versions('x:5'), ' '), pg_temp.r('approval_x5_after') ->> 'stale', pg_temp.notices('x:5')::text,
+    (select s.state::text from public.scripts s where s.id = pg_temp.script('x:5'))],
+  array['script_locked', 'ok', '1', 'ok', '0', 'ok2', 'ok', 'ok', 'done', '1:16.0:- 2:16.0:Re-mark', 'false', '1', 'checked'],
+  'remark_name_visible_leaves_the_approval_and_result_alone: once staff have masked it, a second marker is assigned and finishes it');
 
 -- ---------------------------------------------------------------------------------------------
 -- remarker_gives_back_and_another_marker_finishes (fix round 1, F2): x:4's re-marker (ok1) gives it back on the closed
@@ -821,14 +851,17 @@ select is(array[has_function_privilege('anon', 'public.remark_markers(uuid)', 'e
   array[false, false, false, true, true, true], 'privileges: the admin functions for signed-in users only');
 select is((select array_agg(has_function_privilege(r, f, 'execute') order by f, r)
            from unnest(array['anon', 'authenticated', 'service_role']) r,
-                unnest(array['public.remark_marker_ok(uuid, uuid)', 'public.remark_finish(uuid)', 'public.remark_return(uuid)']) f),
-  array[false, false, false, false, false, false, false, false, false], 'privileges: no client role calls the internal helpers');
+                unnest(array['public.remark_marker_ok(uuid, uuid)', 'public.remark_finish(uuid)', 'public.remark_return(uuid)',
+                             'public.remark_name_showing(uuid)']) f),
+  array[false, false, false, false, false, false, false, false, false, false, false, false],
+  'privileges: no client role calls the internal helpers');
 select is((select array_agg(format('%s:%s:%s', p.proname, p.prosecdef, array_to_string(p.proconfig, ';')) order by p.proname)
            from pg_proc p where p.pronamespace = 'public'::regnamespace
              and p.proname in ('remark_markers', 'remark_assign', 'remark_take_back', 'remark_marker_ok', 'remark_finish',
-                               'remark_return')),
+                               'remark_return', 'remark_name_showing')),
   array['remark_assign:t:search_path=""', 'remark_finish:t:search_path=""', 'remark_marker_ok:t:search_path=""',
-        'remark_markers:t:search_path=""', 'remark_return:t:search_path=""', 'remark_take_back:t:search_path=""'],
+        'remark_markers:t:search_path=""', 'remark_name_showing:t:search_path=""', 'remark_return:t:search_path=""',
+        'remark_take_back:t:search_path=""'],
   'privileges: security definer with an empty search path');
 select is(array[(select count(*)::int from public.final_marks f where f.source = 'remark'),
     (select count(*)::int from public.final_mark_history h where h.source = 'remark' and h.reason = 'Re-mark')],

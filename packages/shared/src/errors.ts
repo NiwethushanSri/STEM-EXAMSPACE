@@ -740,6 +740,8 @@ const remarkMessages: Record<string, string> = {
   already_requested: "A re-mark has already been asked for.",
   being_checked: "These results are being checked again.",
   invalid_state: "This re-mark request has already moved on. Refresh the page.",
+  // 4A Task 9 (Ruling R25): remark_markers and remark_assign, while a name reported on the script is not yet masked.
+  name_visible_open: "A name is showing on this script. Fix the mask before giving it to another marker.",
 };
 
 const UK_LONG_DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "numeric", month: "long", year: "numeric" });

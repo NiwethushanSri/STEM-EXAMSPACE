@@ -19,7 +19,9 @@
 -- marking alert is raised). Each time, every remark piece of the request is taken back and not paid (as Phase 3B's
 -- take-back), the request is paid again with no marker, the marker is not offered the script again (they have seen
 -- it), and the script, its final marks, the published result and the approval are untouched, so an admin can give it
--- to another marker at once (remark_assign). The re-marker marks blind on the usual screen: a remark pass works on
+-- to another marker (remark_assign): at once, except that (4A Ruling R25: a blind re-mark stays blind) while a name
+-- shows on the script (an open name_visible exception, remark_name_showing) it is offered and given to nobody
+-- (name_visible_open) until staff have masked it. The re-marker marks blind on the usual screen: a remark pass works on
 -- the exam's approved, closed marking while its re-mark may still be given to them (the remark branch of
 -- marking_units_allowed: the request is marking and theirs, the results are published, the script is checked and not
 -- taken back, the piece not on hold, and they still meet Call 17), and is closed as marking is otherwise
@@ -53,10 +55,12 @@
 --
 -- Added:
 --   remark_markers(p_request) (admins): {ok, markers: [{marker_id, name}]}, by name. Refused forbidden, invalid_input,
---     not_found, invalid_state (not paid), being_checked (results not published).
+--     not_found, invalid_state (not paid), being_checked (results not published), name_visible_open (a name shows on
+--     the script, 4A Ruling R25: the same refusal as remark_assign, not an empty list).
 --   remark_assign(p_request, p_marker) (admins): paid -> marking; {ok, state, pieces}. Refused forbidden, invalid_input,
 --     not_found, invalid_state (not paid: requested, already marking, done, refused, cancelled), being_checked, not_ready
---     (the script is not checked, was taken back, has no piece or a piece on hold), marker_not_allowed (Call 17).
+--     (the script is not checked, was taken back, has no piece or a piece on hold), name_visible_open (a name shows on
+--     the script, 4A Ruling R25), marker_not_allowed (Call 17).
 --     Audited remark_assigned ("<marker name>: <n> piece(s)").
 --   remark_take_back(p_request, p_reason) (admins, 4A Ruling R22): marking -> paid; {ok, state, taken_back} (the pieces
 --     whose remark pass was taken back). Refused, in this order: forbidden, invalid_input, reason_required (3 to 300
@@ -68,7 +72,8 @@
 --     ("<marker name>: <reason>").
 --   Internal (no client role, the service role included): remark_marker_ok(p_script, p_marker) (Call 17, above);
 --     remark_finish(p_script) (the finish, above; the caller holds the locks); remark_return(p_request) (the re-mark
---     back to the admin, above; the caller holds the locks, checks the request is marking and writes the audit row).
+--     back to the admin, above; the caller holds the locks, checks the request is marking and writes the audit row);
+--     remark_name_showing(p_script) (4A Ruling R25, above).
 --   script_notices kind remark_done (booking_id and exam_id), once per booking (script_notices_once_per_remark). It is a
 --     family notice, handed out as results_published is (script_notice_recipients and script_notice_content already
 --     serve any notice with a booking_id; script_notice_next, script_notice_given_up, script_notice_count and
@@ -157,6 +162,23 @@ alter table public.script_notices add constraint script_notices_owner check (
   or (kind in ('results_published', 'remark_done') and booking_id is not null and exam_id is not null)
   or (kind not in ('staff_alert', 'marking_alert', 'marker_paused', 'results_published', 'remark_done') and submission_id is not null));
 create unique index script_notices_once_per_remark on public.script_notices (booking_id) where kind = 'remark_done';
+
+-- ---------------------------------------------------------------------------------------------
+-- Internal (4A Ruling R25): a name shows on the script: an open name_visible exception of the script, or of a page it
+-- shows (marking_script_pages), so staff have not yet masked it. A blind re-mark is offered and given to nobody then.
+-- ---------------------------------------------------------------------------------------------
+create function public.remark_name_showing(p_script uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.script_exceptions e
+    where e.kind = 'name_visible' and e.state = 'open'
+      and (e.script_id = p_script or e.page_id in (select x.page_id from public.marking_script_pages(p_script) x)))
+$$;
 
 -- ---------------------------------------------------------------------------------------------
 -- Internal (Call 17): p_marker may re-mark the script now (see the header). False for a script that does not exist.
@@ -1050,6 +1072,10 @@ begin
     return jsonb_build_object('ok', false, 'code', 'being_checked');
   end if;
   select s.id into v_script from public.scripts s where s.booking_id = v_q.booking_id;
+  -- 4A Ruling R25: a blind re-mark stays blind: nobody is offered it while a name shows on the script.
+  if public.remark_name_showing(v_script) then
+    return jsonb_build_object('ok', false, 'code', 'name_visible_open');
+  end if;
   select e.subject_id into v_subject from public.exams e where e.id = v_q.exam_id;
   return jsonb_build_object('ok', true, 'markers', coalesce((
     select jsonb_agg(jsonb_build_object('marker_id', t.id, 'name', t.name) order by t.name, t.id)
@@ -1108,6 +1134,10 @@ begin
      or not exists (select 1 from public.marking_units w where w.script_id = v_x.id)
      or exists (select 1 from public.marking_units w where w.script_id = v_x.id and w.on_hold) then
     return jsonb_build_object('ok', false, 'code', 'not_ready');
+  end if;
+  -- 4A Ruling R25: a blind re-mark stays blind: nobody is given it while a name shows on the script.
+  if public.remark_name_showing(v_x.id) then
+    return jsonb_build_object('ok', false, 'code', 'name_visible_open');
   end if;
   if not public.remark_marker_ok(v_x.id, p_marker) then
     return jsonb_build_object('ok', false, 'code', 'marker_not_allowed');
@@ -1445,6 +1475,7 @@ $$;
 revoke execute on function public.remark_marker_ok(uuid, uuid) from public, anon, authenticated, service_role;
 revoke execute on function public.remark_finish(uuid) from public, anon, authenticated, service_role;
 revoke execute on function public.remark_return(uuid) from public, anon, authenticated, service_role;
+revoke execute on function public.remark_name_showing(uuid) from public, anon, authenticated, service_role;
 revoke execute on function public.marking_name_visible(uuid, uuid) from public, anon;
 revoke execute on function public.marking_give_back(uuid, text) from public, anon;
 grant execute on function public.marking_name_visible(uuid, uuid) to authenticated;
