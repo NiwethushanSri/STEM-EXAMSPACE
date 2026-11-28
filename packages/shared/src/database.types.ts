@@ -2832,6 +2832,9 @@ isOneToOne: false
 "results_counts":
 { Args: { "p_exam": string }; Returns: Json
                            },
+"results_dashboard":
+{ Args: { "p_now"?: string }; Returns: Json
+                           },
 "results_derive":
 { Args: { "p_bookings"?: (string)[],"p_exam": string }; Returns: {
               "booking_id": string,"grade": string,"max_total": number,"percentage": number,"question_marks": Json,"script_id": string,"sitting": Database["public"]['Enums']["sitting_mode"],"status": Database["public"]['Enums']["result_status"],"student_id": string,"total": number

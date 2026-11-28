@@ -422,3 +422,98 @@ export function checkingAlerts(d: MarkingDashboard): StaffAlert[] {
 export function redFirst(alerts: StaffAlert[]): StaffAlert[] {
   return [...alerts].sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "red" ? -1 : 1));
 }
+
+// ---------------------------------------------------------------------------------------------
+// Staff alerts from the results dashboard (public.results_dashboard, Phase 4A), shown on the admin home. Pure, as above.
+
+/** An exam whose results are set to publish at a time. */
+export type ResultsScheduled = { examId: string; title: string; publishAt: string };
+
+/** An exam whose results did not go out at their time (publish_failed_at while prepared or scheduled), and why. */
+export type ResultsFailed = { examId: string; title: string; failedAt: string; reason: string };
+
+export type ResultsDashboard = {
+  /** Exams with approved marking and no results prepared. */
+  toPrepare: number;
+  /** Exams with results prepared and not scheduled (one whose publication failed included). */
+  prepared: number;
+  scheduled: ResultsScheduled[];
+  failed: ResultsFailed[];
+  /** Exams whose results were published in the last 14 days. */
+  publishedRecent: number;
+  /** Re-mark requests asked for or paid and not yet given to a marker; those with a marker; fees owed back. */
+  remarksWaiting: number;
+  remarksMarking: number;
+  refundsDue: number;
+};
+
+function resultsScheduled(x: unknown): ResultsScheduled | null {
+  if (!isRecord(x)) return null;
+  const examId = text(x.exam_id);
+  const title = text(x.title);
+  const publishAt = text(x.publish_at);
+  return examId && title && publishAt ? { examId, title, publishAt } : null;
+}
+
+function resultsFailed(x: unknown): ResultsFailed | null {
+  if (!isRecord(x)) return null;
+  const examId = text(x.exam_id);
+  const title = text(x.title);
+  const failedAt = text(x.failed_at);
+  return examId && title && failedAt ? { examId, title, failedAt, reason: text(x.reason) ?? "" } : null;
+}
+
+/** results_dashboard's answer, or null for a refusal or a broken answer. Malformed rows are left out. */
+export function parseResultsDashboard(data: unknown): ResultsDashboard | null {
+  if (!isRecord(data) || data.ok !== true) return null;
+  return {
+    toPrepare: counted(data.to_prepare),
+    prepared: counted(data.prepared),
+    scheduled: (Array.isArray(data.scheduled) ? data.scheduled : []).map(resultsScheduled).filter((e): e is ResultsScheduled => e !== null),
+    failed: (Array.isArray(data.failed) ? data.failed : []).map(resultsFailed).filter((e): e is ResultsFailed => e !== null),
+    publishedRecent: counted(data.published_recent),
+    remarksWaiting: counted(data.remarks_waiting),
+    remarksMarking: counted(data.remarks_marking),
+    refundsDue: counted(data.refunds_due),
+  };
+}
+
+/** What staff should act on in results, the most urgent first: results that were not published at their time (red),
+ * exams with approved marking and no results yet, re-mark requests that wait, and re-mark fees due back. */
+export function resultsAlerts(d: ResultsDashboard): StaffAlert[] {
+  const out: StaffAlert[] = [];
+  const failed = d.failed.length;
+  if (failed > 0) {
+    out.push({
+      id: "results-failed",
+      tone: "red",
+      text: failed === 1 ? "Results for 1 exam was not published at its time." : `Results for ${failed} exams were not published at their time.`,
+      href: "/admin/results",
+    });
+  }
+  if (d.toPrepare > 0) {
+    out.push({
+      id: "results-to-prepare",
+      tone: "amber",
+      text: `${d.toPrepare} ${d.toPrepare === 1 ? "exam has" : "exams have"} approved marking and no results yet.`,
+      href: "/admin/results",
+    });
+  }
+  if (d.remarksWaiting > 0) {
+    out.push({
+      id: "results-remarks-waiting",
+      tone: "amber",
+      text: `${d.remarksWaiting} ${d.remarksWaiting === 1 ? "re-mark request waits" : "re-mark requests wait"}.`,
+      href: "/admin/results/remarks",
+    });
+  }
+  if (d.refundsDue > 0) {
+    out.push({
+      id: "results-refunds-due",
+      tone: "amber",
+      text: `${d.refundsDue} ${d.refundsDue === 1 ? "re-mark fee is" : "re-mark fees are"} due back.`,
+      href: "/admin/results/remarks",
+    });
+  }
+  return out;
+}
