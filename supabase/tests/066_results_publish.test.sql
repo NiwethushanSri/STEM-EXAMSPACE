@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(34);
 select tests.assert_no_owner();
 -- Notices left in a local database by other work are not part of this test: parked inside its transaction, which is
 -- rolled back.
@@ -22,6 +22,9 @@ delete from public.script_notices;
 --   g: results_exam(2, 0) and g_none (a paid home booking with no script): a correction refused while the approval is
 --      withdrawn or stale (a script for g_none arriving after publication).
 --   v: results_exam(2, 0): withdrawn, v:1 set incomplete and a boundary set, published again (Ruling R10's reasons).
+--   e1, e2, e3: results_exam(1, 0) each: scheduled for the same minute; e1's and e3's publications raise an error (a
+--      trigger made for that test refuses their results emails); e3 is then cancelled, and e1 stops raising (the final
+--      review).
 --   big: the timing guard's exam, at the end.
 -- People: an admin, the subject's lead marker, a teacher, a corrector, p:1's student, their parent (linked before the
 -- publication, suspended after it) and a second parent (linked after it).
@@ -543,6 +546,77 @@ select is(array[pg_temp.code(pg_temp.r('d_sch')), pg_temp.r('d_sch') ->> 'state'
   'scheduled_publish_happens_once_across_the_clock_change: set for 01:30 GMT, it is not published at 01:30 BST or 01:29, is '
   || 'published at the first tick of 01:30 UTC, once (a second tick that minute, a hand publication and 01:31 change nothing), '
   || 'and reads 01:30 GMT in UK time');
+
+-- ---------------------------------------------------------------------------------------------
+-- a_publication_that_raises_is_recorded_and_tried_again (the final review): at its time, an exam whose publication raises
+-- an error is undone and stays scheduled, with the failure recorded for the admin (publish_failed_at, reason internal,
+-- one audit row) and listed on the admin home; another exam due at the same minute is still published. Each minute
+-- tries it again, keeping the first failure's time and writing no second audit row. Once nothing raises, it is published
+-- and the failure is gone; cancelled instead (e3), the failure goes with it. Here the error is the exam's results email,
+-- refused by a trigger made for this test only.
+-- ---------------------------------------------------------------------------------------------
+insert into kv values ('e1', tests.results_exam(1, 0));
+insert into kv values ('e2', tests.results_exam(1, 0));
+insert into kv values ('e3', tests.results_exam(1, 0));
+insert into res values ('e1_prep', pg_temp.prep('admin', 'e1'));
+insert into res values ('e2_prep', pg_temp.prep('admin', 'e2'));
+insert into res values ('e3_prep', pg_temp.prep('admin', 'e3'));
+insert into res values ('e1_sch', pg_temp.pubv('admin', 'e1', now() + interval '1 hour'));
+insert into res values ('e2_sch', pg_temp.pubv('admin', 'e2', now() + interval '1 hour'));
+insert into res values ('e3_sch', pg_temp.pubv('admin', 'e3', now() + interval '1 hour'));
+-- Refuses the results emails of the exams listed in tests.refuse_exams (set for this transaction only).
+create function tests.refuse_notices() returns trigger language plpgsql as $$
+begin
+  if position(new.exam_id::text in coalesce(current_setting('tests.refuse_exams', true), '')) > 0 then
+    raise exception 'a stand-in failure';
+  end if;
+  return new;
+end $$;
+select set_config('tests.refuse_exams', pg_temp.k('e1')::text || ',' || pg_temp.k('e3')::text, true);
+create trigger refuse_notices before insert on public.script_notices
+  for each row execute function tests.refuse_notices();
+-- The exam's failure as the admin home lists it ('not listed' when it is not).
+create function pg_temp.listed(p_exam text) returns text language sql as $$
+  select coalesce((select e ->> 'reason' from jsonb_array_elements(pg_temp.as('admin', 'select public.results_dashboard()') -> 'failed') e
+                   where e ->> 'exam_id' = pg_temp.k(p_exam)::text), 'not listed') $$;
+create function pg_temp.raised(p_exam text) returns text language sql stable as $$
+  select concat_ws(' ', pg_temp.er(p_exam, 'state'), pg_temp.er(p_exam, 'publish_failed_reason'),
+    coalesce((nullif(pg_temp.er(p_exam, 'publish_failed_at'), 'null')::timestamptz = now() + interval '2 hours')::text, 'none'),
+    coalesce((nullif(pg_temp.er(p_exam, 'publish_at'), 'null')::timestamptz = now() + interval '1 hour')::text, 'none'),
+    pg_temp.er(p_exam, 'published_at'),
+    pg_temp.er(p_exam, 'first_published_at'), pg_temp.notices(p_exam), pg_temp.exam_vers(p_exam),
+    pg_temp.audits('results_publish_failed', pg_temp.k(p_exam)), pg_temp.reason('results_publish_failed', pg_temp.k(p_exam)),
+    (select (count(*) = count(*) filter (where a.actor_id is null))::text from public.audit_log a
+     where a.action = 'results_publish_failed' and a.target_id = pg_temp.k(p_exam))) $$;
+select pg_temp.tick(now() + interval '2 hours');
+select is(array[pg_temp.code(pg_temp.r('e1_sch')), pg_temp.code(pg_temp.r('e2_sch')), pg_temp.code(pg_temp.r('e3_sch')),
+    pg_temp.raised('e1'), pg_temp.listed('e1'), pg_temp.raised('e3'),
+    pg_temp.er('e2', 'state'), pg_temp.er('e2', 'publish_failed_at'), pg_temp.notices('e2')::text, pg_temp.listed('e2')],
+  array['ok', 'ok', 'ok', 'scheduled internal true true null null 0 0 1 version 1: internal true', 'internal',
+    'scheduled internal true true null null 0 0 1 version 1: internal true', 'published', 'null', '1', 'not listed'],
+  'a_publication_that_raises_is_recorded_and_tried_again: e1''s and e3''s errors are undone and recorded (reason internal, '
+  || 'audited, listed on the admin home) and they stay scheduled; e2, due the same minute, is published');
+select pg_temp.tick(now() + interval '3 hours');
+select is(array[pg_temp.raised('e1'), pg_temp.listed('e1')],
+  array['scheduled internal true true null null 0 0 1 version 1: internal true', 'internal'],
+  'a_publication_that_raises_is_recorded_and_tried_again: still raising a minute later, it stays scheduled with the first '
+  || 'failure''s time and one audit row');
+insert into res values ('e3_cancel', pg_temp.cancel('admin', 'e3'));
+select is(array[pg_temp.code(pg_temp.r('e3_cancel')), pg_temp.er('e3', 'state'), pg_temp.er('e3', 'publish_failed_at'),
+    pg_temp.er('e3', 'publish_failed_reason'), pg_temp.listed('e3')],
+  array['ok', 'prepared', 'null', 'null', 'not listed'],
+  'a_publication_that_raises_is_recorded_and_tried_again: cancelled, nothing is tried again, so the failure goes too');
+drop trigger refuse_notices on public.script_notices;
+drop function tests.refuse_notices();
+select pg_temp.tick(now() + interval '4 hours');
+select is(array[pg_temp.er('e1', 'state'), pg_temp.er('e1', 'publish_failed_at'), pg_temp.er('e1', 'publish_failed_reason'),
+    pg_temp.er('e1', 'publish_at'), coalesce((nullif(pg_temp.er('e1', 'published_at'), 'null')::timestamptz = now() + interval '4 hours')::text, 'none'),
+    pg_temp.notices('e1')::text, pg_temp.exam_vers('e1')::text, pg_temp.audits('results_published', pg_temp.k('e1'))::text,
+    pg_temp.audits('results_publish_failed', pg_temp.k('e1'))::text, pg_temp.listed('e1'), pg_temp.er('e3', 'state'),
+    pg_temp.notices('e3')::text],
+  array['published', 'null', 'null', 'null', 'true', '1', '1', '1', '1', 'not listed', 'prepared', '0'],
+  'a_publication_that_raises_is_recorded_and_tried_again: once it stops raising, the next minute publishes it, sends its '
+  || 'email, and the failure is gone from the exam and the admin home (the cancelled e3 is left prepared)');
 
 -- ---------------------------------------------------------------------------------------------
 -- admins_only (lead, teacher, corrector, student, parent -> forbidden; nothing written)

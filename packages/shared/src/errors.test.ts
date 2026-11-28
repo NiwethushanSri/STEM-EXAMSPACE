@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminBookingMessageFor, alertMessageFor, allocationMessageFor, releaseBlockedMessage,attendanceMessageFor, bannedMessage, boundariesMessageFor, collectionMessageFor, bookingMessageFor, examMessageFor, exceptionMessageFor, markerMessageFor, markingMessageFor, markingScreenMessageFor, markingWorkMessageFor, messageFor, paymentMessageFor, remarkLastDay, remarkMessageFor, resultsMessageFor, reviewMessageFor, scanMessageFor, scriptMessageFor, standardMessageFor, structureMessageFor, uploadMessageFor, type ErrorCode } from "./errors";
+import { adminBookingMessageFor, alertMessageFor, allocationMessageFor, releaseBlockedMessage,attendanceMessageFor, bannedMessage, boundariesMessageFor, collectionMessageFor, bookingMessageFor, examMessageFor, exceptionMessageFor, markerMessageFor, markingMessageFor, markingScreenMessageFor, markingWorkMessageFor, messageFor, paymentMessageFor, publishFailedMessageFor, remarkLastDay, remarkMessageFor, resultsMessageFor, reviewMessageFor, scanMessageFor, scriptMessageFor, standardMessageFor, structureMessageFor, uploadMessageFor, type ErrorCode } from "./errors";
 
 const table: Record<ErrorCode, string> = {
   email_in_use: "An account with this email already exists. Sign in or reset your password.",
@@ -528,6 +528,26 @@ describe("resultsMessageFor (4A Task 4)", () => {
   });
   it("keeps invalid_input short, naming no grade boundaries (Ruling R8)", () => {
     expect(resultsMessageFor("invalid_input")).toBe("Check the details and try again.");
+  });
+});
+
+describe("publishFailedMessageFor (4A final review)", () => {
+  it("says an error at the time set is tried again, in a plain sentence", () => {
+    expect(publishFailedMessageFor("internal")).toBe("Something went wrong when it was due. It is tried again every minute.");
+  });
+  it("says the other reasons as resultsMessageFor does", () => {
+    expect(publishFailedMessageFor("approval_stale")).toBe(
+      "A script arrived or changed after the marking was approved. Withdraw the approval and approve it again first.");
+    expect(publishFailedMessageFor("results_changed")).toBe("The results changed since you checked them. Check them again.");
+    expect(publishFailedMessageFor("marking_not_approved")).toBe("Approve this exam's marking first.");
+  });
+  it("never shows a raw code", () => {
+    for (const code of ["internal", "nope", "", null, undefined]) {
+      expect(publishFailedMessageFor(code)).toMatch(/^[A-Z].*\.$/);
+      expect(publishFailedMessageFor(code)).not.toMatch(/_/);
+    }
+    // An action's own error is still the generic sentence (not "tried again every minute").
+    expect(resultsMessageFor("internal")).toBe("Something went wrong. Please try again.");
   });
 });
 

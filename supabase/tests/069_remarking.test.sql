@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(46);
+select plan(47);
 select tests.assert_no_owner();
 
 -- ---------------------------------------------------------------------------------------------
@@ -20,6 +20,7 @@ select tests.assert_no_owner();
 --   w: results_exam(1, 0), published, fee £0: its results are withdrawn and published again around a re-mark.
 --   t: as q (4A Ruling R22): its re-mark is taken back from ok1 and given to ok2.
 --   l: an exam whose marking is open (tests.structure, one verified script): ok1's live piece, to compare with.
+--   ab: results_exam(1, 0), published, fee £0: ab:1 is set absent after asking (the final review).
 -- Markers of subject 1: the lead, mA, mB, mP, mC, mT, mN, ok1 ("Rema Onezq"), ok2 ("Remy Twozq"); 'other' is approved
 -- for subject 2 only; 'corrector' for no subject.
 -- ---------------------------------------------------------------------------------------------
@@ -184,6 +185,12 @@ create function pg_temp.shape(j jsonb) returns text[] language sql immutable as 
 -- ---------------------------------------------------------------------------------------------
 -- The fixtures.
 -- ---------------------------------------------------------------------------------------------
+-- Re-marks the local database already holds (the browser tests leave their published results behind): the database-wide
+-- counts below are compared with these.
+create temp table before0 as select
+  (select count(*)::int from public.script_notices n where n.kind = 'remark_done') as notices,
+  (select count(*)::int from public.final_marks f where f.source = 'remark') as finals,
+  (select count(*)::int from public.final_mark_history h where h.source = 'remark' and h.reason = 'Re-mark') as history;
 insert into c values ('admin', tests.create_user('admin', 'active')), ('teacher', tests.create_user('teacher', 'active')),
   ('corrector', tests.create_user('corrector', 'active')), ('lead', tests.marker(1, true)), ('mA', tests.marker(1)),
   ('mB', tests.marker(1)), ('mP', tests.marker(1)), ('mC', tests.marker(1)), ('mT', tests.marker(1)), ('mN', tests.marker(1)),
@@ -806,7 +813,7 @@ select is(array[pg_temp.code(pg_temp.r('assign_x4_ok2')), pg_temp.code(pg_temp.r
 -- remark_done_email_once
 -- ---------------------------------------------------------------------------------------------
 select is(array[pg_temp.notices('x:1'), pg_temp.notices('x:2'), pg_temp.notices('x:3'), pg_temp.notices('q:1'), pg_temp.notices('w:1'),
-    (select count(*)::int from public.script_notices n where n.kind = 'remark_done'),
+    (select count(*)::int from public.script_notices n where n.kind = 'remark_done') - (select b.notices from before0 b),
     (select count(*)::int from public.script_notices n where n.kind = 'remark_done' and n.exam_id = pg_temp.k('x'))],
   array[1, 0, 1, 1, 1, 7, 4],
   'remark_done_email_once: one remark_done notice per finished re-mark, about its booking and exam');
@@ -840,6 +847,33 @@ select is((select array_agg(format('%s:%s', c.name, p.kind) order by c.name, p.m
   'remark_is_paid_as_a_marking: every submitted re-mark that stands is payable to its marker (not the one taken back)');
 
 -- ---------------------------------------------------------------------------------------------
+-- remark_refused_once_the_candidate_is_not_present (the final review): a correction after the request that makes the
+-- candidate absent stops the re-mark from being given to a marker ("Only a marked script can be re-marked."). The
+-- request stays paid, for the admin to refuse; nothing is held, started or audited as assigned.
+-- ---------------------------------------------------------------------------------------------
+insert into kv values ('ab', tests.results_exam(1, 0));
+select pg_temp.cands('ab');
+insert into c values ('stuAB1', pg_temp.stu('ab:1'));
+insert into res values ('prep_ab', pg_temp.prep('ab'));
+insert into res values ('pub_ab', pg_temp.pub('ab'));
+insert into res values ('fee_ab', pg_temp.fee('ab', 0));
+update public.exam_marking set closed_at = now(), closed_by = pg_temp.uid('admin') where exam_id = pg_temp.k('ab');
+insert into res values ('ask_ab1', pg_temp.ask('stuAB1', 'ab:1'));
+insert into res values ('absent_ab1', pg_temp.as('admin', format('select public.result_status_set(%L, %L, %L)', pg_temp.k('ab:1'),
+  'absent', 'Was not in the room after all.')));
+insert into res values ('assign_ab1', pg_temp.assign('ab:1', 'ok1'));
+select is(array[pg_temp.code(pg_temp.r('prep_ab')), pg_temp.code(pg_temp.r('pub_ab')), pg_temp.code(pg_temp.r('fee_ab')),
+    pg_temp.code(pg_temp.r('ask_ab1')), pg_temp.r('ask_ab1') ->> 'state', pg_temp.code(pg_temp.r('absent_ab1')),
+    (pg_temp.res_row('ab:1')).status::text, pg_temp.code(pg_temp.r('assign_ab1')), (pg_temp.rrow('ab:1')).state::text,
+    coalesce((pg_temp.rrow('ab:1')).marker_id::text, 'none'),
+    (select count(*)::text from public.marking_assignments a where a.unit_id = pg_temp.unit('ab:1') and a.kind = 'remark'),
+    (select count(*)::text from public.markings m where m.unit_id = pg_temp.unit('ab:1') and m.kind = 'remark'),
+    (select count(*)::text from public.audit_log a where a.target_id = pg_temp.rq('ab:1') and a.action = 'remark_assigned')],
+  array['ok', 'ok', 'ok', 'ok', 'paid', 'ok', 'absent', 'not_present', 'paid', 'none', '0', '0', '0'],
+  'remark_refused_once_the_candidate_is_not_present: set absent after asking, the candidate''s re-mark is given to nobody; '
+  || 'the request stays paid');
+
+-- ---------------------------------------------------------------------------------------------
 -- Privileges and the constraints the re-mark widened.
 -- ---------------------------------------------------------------------------------------------
 select is(array[has_function_privilege('anon', 'public.remark_markers(uuid)', 'execute'),
@@ -863,8 +897,9 @@ select is((select array_agg(format('%s:%s:%s', p.proname, p.prosecdef, array_to_
         'remark_markers:t:search_path=""', 'remark_name_showing:t:search_path=""', 'remark_return:t:search_path=""',
         'remark_take_back:t:search_path=""'],
   'privileges: security definer with an empty search path');
-select is(array[(select count(*)::int from public.final_marks f where f.source = 'remark'),
-    (select count(*)::int from public.final_mark_history h where h.source = 'remark' and h.reason = 'Re-mark')],
+select is(array[(select count(*)::int from public.final_marks f where f.source = 'remark') - (select b.finals from before0 b),
+    (select count(*)::int from public.final_mark_history h where h.source = 'remark' and h.reason = 'Re-mark')
+      - (select b.history from before0 b)],
   array[35, 35], 'the final marks of the seven re-marked scripts are recorded as "Re-mark"');
 select throws_ok(format($$update public.final_marks set source = 'bogus' where unit_id = %L$$, pg_temp.k('ux3')),
   '23514', null, 'final_marks: source stays first, second, lead or remark');

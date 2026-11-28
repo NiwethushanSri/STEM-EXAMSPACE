@@ -394,7 +394,7 @@ describe("resultsAlerts", () => {
       failed: [{ examId: EXAM, title: "Science mock", failedAt: "2026-12-01T09:00:00Z", reason: "results_changed" }],
     };
     expect(resultsAlerts(one).map((a) => a.text)).toEqual([
-      "Results for 1 exam was not published at its time.",
+      "Results for 1 exam were not published at their time.",
       "1 exam has approved marking and no results yet.",
       "1 re-mark request waits.",
       "1 re-mark fee is due back.",
