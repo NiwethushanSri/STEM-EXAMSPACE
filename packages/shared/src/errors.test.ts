@@ -572,6 +572,11 @@ describe("remarkMessageFor (4A Task 8)", () => {
     expect(remarkMessageFor("reason_required")).toBe("Give a reason of 3 to 300 characters.");
     expect(remarkMessageFor("invalid_state")).toBe("This re-mark request has already moved on. Refresh the page.");
   });
+  it("says a name is showing until the mask is fixed (4A Task 9, Ruling R25)", () => {
+    expect(remarkMessageFor("name_visible_open")).toBe(
+      "A name is showing on this script. Fix the mask before giving it to another marker.",
+    );
+  });
   it("falls back to the generic message", () => {
     expect(remarkMessageFor("nope")).toBe("Something went wrong. Please try again.");
     expect(remarkMessageFor("__proto__")).toBe("Something went wrong. Please try again.");

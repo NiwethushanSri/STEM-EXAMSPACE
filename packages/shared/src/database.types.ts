@@ -2752,6 +2752,9 @@ isOneToOne: false
 "remark_markers":
 { Args: { "p_request": string }; Returns: Json
                            },
+"remark_name_showing":
+{ Args: { "p_script": string }; Returns: boolean
+                           },
 "remark_pounds":
 { Args: { "p_pence": number }; Returns: string
                            },
