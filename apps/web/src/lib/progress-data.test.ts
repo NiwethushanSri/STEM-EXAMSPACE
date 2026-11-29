@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { childLabels, examLabel, parseChildren, parseProgress, parseResultExtras, progressHref } from "./progress-data";
+import { childLabels, examLabel, parseChildren, parseProgress, parseResultExtras, pointMeta, progressHref, seriesName } from "./progress-data";
 
 const S = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
@@ -139,5 +139,18 @@ describe("examLabel", () => {
 describe("progressHref", () => {
   it("builds the line page address", () => {
     expect(progressHref("/account/progress", S, 7, "gcse")).toBe(`/account/progress/${S}/7/gcse`);
+  });
+});
+
+describe("series on a point", () => {
+  it("finds the series name, or null for none", () => {
+    const series = [{ id: "s1", name: "Autumn mocks", finishedAt: null }];
+    expect(seriesName(series, "s1")).toBe("Autumn mocks");
+    expect(seriesName(series, null)).toBeNull();
+    expect(seriesName(series, "other")).toBeNull();
+  });
+  it("puts the series before the date and leaves it out when there is none", () => {
+    expect(pointMeta("Autumn mocks", "Fri 20 Nov 2026, 09:00", "At home")).toBe("Autumn mocks · Fri 20 Nov 2026, 09:00 · At home");
+    expect(pointMeta(null, "Fri 20 Nov 2026, 09:00", "At home")).toBe("Fri 20 Nov 2026, 09:00 · At home");
   });
 });

@@ -42,12 +42,15 @@ export function ResultDetail({
   script,
   forChild,
   topicScores = [],
+  topicsFailed = false,
 }: {
   result: MyResult;
   script: ScriptForPage;
   forChild: boolean;
   /** This paper's score per topic (empty when it is not tagged: the section then does not show). */
   topicScores?: TopicScore[];
+  /** The topics could not be read: say so, rather than hide the section as for an untagged paper. */
+  topicsFailed?: boolean;
 }) {
   const title = (
     <header>
@@ -133,7 +136,11 @@ export function ResultDetail({
         </section>
       )}
 
-      <TopicsToRevise scores={topicScores} />
+      {topicsFailed ? (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Topics to revise could not be loaded. Please try again.</p>
+      ) : (
+        <TopicsToRevise scores={topicScores} />
+      )}
 
       <StatementButton result={r} />
 

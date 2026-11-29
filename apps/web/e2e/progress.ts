@@ -164,6 +164,8 @@ export type History = {
   physicsId: number;
   mathsId: number;
   topics: { forces: string; electricity: string; waves: string };
+  /** The series the first Physics exam is in (the others have none). */
+  seriesName: string;
   /** The first child: four GCSE Physics results graded 5, 6, 6, 7 with topics tagged, and two GCSE Maths with no boundaries. */
   first: { account: TestAccount; firstName: string; physics: Exam[]; maths: Exam[] };
   /** The second child: one GCSE Physics result (graded 4, no topics tagged). */
@@ -210,6 +212,11 @@ export async function progressHistory(tag: string, firstNames: { first: string; 
       }),
     );
   }
+  // The first Physics exam is in a series, so its point carries the series name and the others do not.
+  const seriesName = `Autumn ${tag} mocks`;
+  const saved = await call(admin, "exam_series_save", { p_id: null, p_name: seriesName });
+  const put = await svc().from("exams").update({ series_id: saved.id as string }).eq("id", physics[0].examId);
+  if (put.error) throw new Error(`setting the series failed: ${put.error.message}`);
   const maths: Exam[] = [];
   for (const [i, marks] of ([[3, 2, 5], [5, null, 12]] as (number | null)[][]).entries()) {
     maths.push(await resultsExam(1, `${tag}M${i + 1}`, true, false, 1, { owner: first.owner, marks: [marks], grades: null, subjectId: mathsId, level: "gcse" }));
@@ -222,6 +229,7 @@ export async function progressHistory(tag: string, firstNames: { first: string; 
     physicsId,
     mathsId,
     topics,
+    seriesName,
     first: { account: first.account, firstName: firstNames.first, physics, maths },
     second: { account: second.account, firstName: firstNames.second, physics: other },
   };

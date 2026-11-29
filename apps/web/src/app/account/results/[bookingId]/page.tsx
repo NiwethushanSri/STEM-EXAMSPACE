@@ -33,10 +33,12 @@ async function Content({ params }: { params: Promise<{ bookingId: string }> }) {
 
   // "Topics to revise": this paper's questions and topics, as they are now. Hidden when the paper has no topic scores.
   let scores: ReturnType<typeof topicScores> = [];
+  let topicsFailed = false;
   if (got.ok && got.result.state === "published" && got.result.status === "present") {
     const x = await supabase.rpc("my_result_extras", { p_booking: bookingId });
     const extras = x.error ? null : parseResultExtras(x.data);
     if (extras?.ok) scores = topicScores(extras.questions, extras.topics, extras.optionGroups);
+    else topicsFailed = true;
   }
 
   return (
@@ -44,7 +46,7 @@ async function Content({ params }: { params: Promise<{ bookingId: string }> }) {
       <Link href="/account/results" className="text-sm text-blue-700 hover:underline">All results</Link>
       <div className="mt-4">
         {got.ok ? (
-          <ResultDetail result={got.result} script={script} forChild={me.role === "parent"} topicScores={scores} />
+          <ResultDetail result={got.result} script={script} forChild={me.role === "parent"} topicScores={scores} topicsFailed={topicsFailed} />
         ) : (
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">These results could not be loaded. Please try again.</p>
         )}
