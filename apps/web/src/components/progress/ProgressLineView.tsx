@@ -17,10 +17,10 @@ import { ProgressChart } from "@/components/progress/ProgressChart";
 import { TopicStrengths } from "@/components/progress/TopicStrengths";
 import { SITTING_MODE_LABEL } from "@/lib/exam-form";
 import { formatLondon } from "@/lib/money";
-import { examLabel, type ProgressData } from "@/lib/progress-data";
+import { examLabel, pointMeta, seriesName, type ProgressData } from "@/lib/progress-data";
 import { REMARKED, STATUS_TEXT, figure, rankText, totalText, type ResultStatus } from "@/lib/results-family";
 
-function Point({ point, line, resultHref }: { point: ProgressPoint; line: ProgressLine; resultHref: (bookingId: string) => string }) {
+function Point({ point, line, series, resultHref }: { point: ProgressPoint; line: ProgressLine; series: ProgressData["series"]; resultHref: (bookingId: string) => string }) {
   // Raw marks compare only between sittings of the same paper: shown only beside a point that has such a twin on the line.
   const hasTwin = line.points.some((o) => o !== point && samePaper(point, o));
   const c = point.cohort;
@@ -32,8 +32,8 @@ function Point({ point, line, resultHref }: { point: ProgressPoint; line: Progre
         </Link>
         {point.remarked && <Badge tone="blue">{REMARKED}</Badge>}
       </span>
-      <span className="block text-slate-600">
-        {formatLondon(point.startsAt)} · {SITTING_MODE_LABEL[point.sitting]}
+      <span data-testid="point-meta" className="block text-slate-600">
+        {pointMeta(seriesName(series, point.seriesId), formatLondon(point.startsAt), SITTING_MODE_LABEL[point.sitting])}
       </span>
       <span className="block font-medium tabular-nums text-slate-900">
         {point.percentage === null ? "–" : `${figure(point.percentage)}%`}
@@ -114,7 +114,7 @@ export function ProgressLineView({ data, line, resultHref }: { data: ProgressDat
           <h2 className="mb-2 font-semibold">Results</h2>
           <ol className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
             {line.points.map((p) => (
-              <Point key={p.bookingId} point={p} line={line} resultHref={resultHref} />
+              <Point key={p.bookingId} point={p} line={line} series={data.series} resultHref={resultHref} />
             ))}
           </ol>
         </section>

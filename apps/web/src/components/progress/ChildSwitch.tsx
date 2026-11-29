@@ -3,13 +3,13 @@ import { childLabels, type Child } from "@/lib/progress-data";
 
 /** The parent's switch between children: one link each, by first name (with the index number when two share a first
  * name). The chosen child is in `?child=`. Nothing shows for a family of one. */
-export function ChildSwitch({ children, current }: { children: Child[]; current: string }) {
-  if (children.length < 2) return null;
-  const labels = childLabels(children);
+export function ChildSwitch({ options, current }: { options: Child[]; current: string }) {
+  if (options.length < 2) return null;
+  const labels = childLabels(options);
   return (
     <nav aria-label="Your children" data-testid="child-switch">
       <ul className="flex flex-wrap gap-2">
-        {children.map((c) => {
+        {options.map((c) => {
           const on = c.studentId === current;
           return (
             <li key={c.studentId}>

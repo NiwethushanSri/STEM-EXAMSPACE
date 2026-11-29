@@ -111,7 +111,7 @@ test("the Physics line page shows the chart, every point, the notes, the forecas
   await page.getByTestId("progress-card").filter({ hasText: "Physics" }).click();
   await expect(page).toHaveURL(new RegExp(`${physicsLine}$`));
   await expect(page.getByRole("heading", { name: /GCSE Physics/, level: 1 })).toBeVisible();
-  const chart = page.getByRole("img", { name: /Progress in GCSE Physics: grade 5, then grade 6, then grade 6, then grade 7/ });
+  const chart = page.getByRole("img", { name: new RegExp(`Progress in GCSE Physics ${RUN}: grade 5, then grade 6, then grade 6, then grade 7`) });
   await expect(chart).toBeVisible();
   await expect(page.getByTestId("chart-note")).toHaveText(CHART_NOTE);
   await expect(page.getByTestId("progress-forecast")).toContainText("Likely 6 to 7 (estimate)");
@@ -119,6 +119,9 @@ test("the Physics line page shows the chart, every point, the notes, the forecas
   const points = page.getByTestId("progress-point");
   await expect(points).toHaveCount(4);
   await expect(points.first()).toContainText("Grade 5");
+  // The series labels the point of the exam that is in one, and no other.
+  await expect(points.first().getByTestId("point-meta")).toContainText(h.seriesName);
+  await expect(points.last().getByTestId("point-meta")).not.toContainText(h.seriesName);
   await expect(points.last()).toContainText("Grade 7");
   // The same paper four times: the raw marks show beside each. Five at the cohort: too few to compare.
   await expect(page.getByTestId("point-marks")).toHaveText(["14 out of 24", "17 out of 24", "19 out of 24", "18 out of 24"]);

@@ -92,9 +92,7 @@ export async function FamilyHomeBody({ role, searchParams }: { role: "student" |
   const { upcoming, past } = familyHome(rows, new Date(), firstNames);
   return (
     <div className="space-y-6">
-      {/* ChildSwitch takes the list as `children`, its name in the Task 6 interface. */}
-      {/* eslint-disable-next-line react/no-children-prop */}
-      {role === "parent" && children && child && <ChildSwitch children={children} current={child.studentId} />}
+      {role === "parent" && children && child && <ChildSwitch options={children} current={child.studentId} />}
       {indexNumber && (
         <Card title="Your account">
           <dl className="text-sm">
@@ -119,9 +117,9 @@ export async function FamilyHomeBody({ role, searchParams }: { role: "student" |
           </Card>
         </>
       )}
-      {child && (progress === null || !progress.ok || progress.data.points.length > 0) && (
+      {(children === null || (child && (progress === null || !progress.ok || progress.data.points.length > 0))) && (
         <Card title="Your progress">
-          {progress?.ok ? (
+          {child && progress?.ok ? (
             <ProgressCards data={progress.data} hrefBase="/account/progress" />
           ) : (
             <p role="alert" className="text-sm text-red-700">Your progress could not be loaded. Please try again.</p>

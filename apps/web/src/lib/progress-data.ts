@@ -216,3 +216,13 @@ export function examLabel(title: string, paper: string): string {
   const p = paper.trim();
   return p !== "" && !title.toLowerCase().includes(p.toLowerCase()) ? `${title} ${p}` : title;
 }
+
+/** The name of the series a point belongs to, or null when it has none (or the series is not in the list). */
+export function seriesName(series: SeriesRef[], seriesId: string | null): string | null {
+  return seriesId === null ? null : (series.find((s) => s.id === seriesId)?.name ?? null);
+}
+
+/** The line under a point's title: its series (when it has one), the date and where it was sat, "Autumn mocks · Fri 20 Nov 2026, 09:00 · At home". */
+export function pointMeta(series: string | null, when: string, where: string): string {
+  return [series, when, where].filter((x): x is string => x !== null && x !== "").join(" · ");
+}
