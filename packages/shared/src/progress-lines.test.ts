@@ -285,6 +285,16 @@ describe("lines", () => {
     expect(lines[0].others.map((p) => p.bookingId)).toEqual(["a1", "a2"]);
   });
 
+  it("line_with_only_absent_results_still_shows", () => {
+    const { lines } = buildLines([point({ bookingId: "a1", status: "absent", total: null, percentage: null })]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].points).toEqual([]);
+    expect(lines[0].others.map((p) => p.bookingId)).toEqual(["a1"]);
+    expect(lineSummary(lines[0])).toBe("");
+    expect(forecast(lines[0])).toBeNull();
+    expect(lineStrengths(lines[0], [topic("a", 1)], [])).toEqual({ strongest: [], weakest: [] });
+  });
+
   it("no_level_means_a_single_result", () => {
     const { lines, singles } = buildLines([
       point({ bookingId: "s1", level: null }),

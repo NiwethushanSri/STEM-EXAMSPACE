@@ -243,7 +243,7 @@ function byDate(a: ProgressPoint, b: ProgressPoint): number {
 
 /**
  * Lines of present points for the same subject and level, oldest first; other statuses go under the line. A point
- * with no level is a single result. A line needs at least one present point.
+ * with no level is a single result. Every subject and level with any result gets a line, even with no present point.
  */
 export function buildLines(points: ProgressPoint[]): { lines: ProgressLine[]; singles: ProgressPoint[] } {
   const singles = points.filter((p) => p.level === null).sort(byDate);
@@ -261,7 +261,6 @@ export function buildLines(points: ProgressPoint[]): { lines: ProgressLine[]; si
   const levelOrder = (level: ExamLevel) => EXAM_LEVELS.findIndex((l) => l.value === level);
   return {
     lines: [...lines.values()]
-      .filter((line) => line.points.length > 0)
       .sort((a, b) => a.subject.localeCompare(b.subject) || levelOrder(a.level) - levelOrder(b.level)),
     singles,
   };
