@@ -1,5 +1,6 @@
 export * from "./forecast";
 export * from "./progress";
+export * from "./progress-lines";
 export * from "./types";
 export * from "./errors";
 export * from "./levels";
