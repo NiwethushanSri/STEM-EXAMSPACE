@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminBookingMessageFor, alertMessageFor, allocationMessageFor, releaseBlockedMessage,attendanceMessageFor, bannedMessage, boundariesMessageFor, collectionMessageFor, bookingMessageFor, examMessageFor, exceptionMessageFor, markerMessageFor, markingMessageFor, markingScreenMessageFor, markingWorkMessageFor, messageFor, paymentMessageFor, publishFailedMessageFor, remarkLastDay, remarkMessageFor, resultsMessageFor, reviewMessageFor, scanMessageFor, scriptMessageFor, standardMessageFor, structureMessageFor, uploadMessageFor, type ErrorCode } from "./errors";
+import { adminBookingMessageFor, alertMessageFor, allocationMessageFor, releaseBlockedMessage,attendanceMessageFor, bannedMessage, boundariesMessageFor, collectionMessageFor, bookingMessageFor, examMessageFor, exceptionMessageFor, markerMessageFor, markingMessageFor, markingScreenMessageFor, markingWorkMessageFor, messageFor, paymentMessageFor, publishFailedMessageFor, remarkLastDay, remarkMessageFor, resultsMessageFor, reviewMessageFor, scanMessageFor, scriptMessageFor, seriesMessageFor, standardMessageFor, structureMessageFor, uploadMessageFor, type ErrorCode } from "./errors";
 
 const table: Record<ErrorCode, string> = {
   email_in_use: "An account with this email already exists. Sign in or reset your password.",
@@ -603,5 +603,18 @@ describe("remarkMessageFor (4A Task 8)", () => {
     expect(remarkMessageFor("nope")).toBe("Something went wrong. Please try again.");
     expect(remarkMessageFor("__proto__")).toBe("Something went wrong. Please try again.");
     expect(remarkMessageFor(null)).toBe("Something went wrong. Please try again.");
+  });
+});
+
+describe("seriesMessageFor (4B Task 1)", () => {
+  it("says what is wrong with a series", () => {
+    expect(seriesMessageFor("invalid_input")).toBe("Give the series a name of 3 to 80 characters.");
+    expect(seriesMessageFor("conflict")).toBe("A series with this name already exists.");
+    expect(seriesMessageFor("forbidden")).toBe("You do not have permission to do that.");
+    expect(seriesMessageFor("not_found")).toBe("Not found. Refresh the page.");
+  });
+  it("falls back to the generic message", () => {
+    expect(seriesMessageFor("nope")).toBe("Something went wrong. Please try again.");
+    expect(seriesMessageFor(undefined)).toBe("Something went wrong. Please try again.");
   });
 });
