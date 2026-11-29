@@ -489,7 +489,7 @@ test("index_card_qr_decodes_to_the_index_number_only_and_prints_a6", async ({ pa
 
 test("student_opens_own_card_from_home_and_nobody_else_can", async ({ page, browser }) => {
   await signInUI(page, s3.email, s3.password);
-  await expect(page).toHaveURL(/\/account\/home$/);
+  await expect(page).toHaveURL(/\/(student|parent)$/);
   await page.getByRole("link", { name: "My index card" }).click();
   await expect(page).toHaveURL(new RegExp(`/cards/${s3.id}$`));
   await expect(page.getByTestId("card-index")).toHaveText(s3.indexNumber!);
@@ -512,7 +512,7 @@ test("student_opens_own_card_from_home_and_nobody_else_can", async ({ page, brow
 test("parent_and_teacher_cannot_open_a_card", async ({ page }) => {
   const parent = await createAccount({ role: "parent", firstName: "Pia" });
   await signInUI(page, parent.email, parent.password);
-  await page.waitForURL(/\/account\/home$/);
+  await page.waitForURL(/\/(student|parent)$/);
   await expectNotFound(page, `/cards/${s1.id}`);
   await page.context().clearCookies();
 

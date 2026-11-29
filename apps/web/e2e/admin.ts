@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-export const BASE = "http://localhost:3005";
+export const BASE = `http://localhost:${process.env.E2E_PORT ?? 3005}`;
 export const CALLBACK = `${BASE}/auth/callback`;
 
 function loadEnv(): Record<string, string> {
@@ -197,6 +197,28 @@ export async function cleanup(): Promise<void> {
   createdOwners.clear();
   createdEmails.clear();
   if (failed.length) throw new Error(`e2e cleanup failed for: ${failed.join(", ")}`);
+}
+
+/**
+ * cleanup() for the specs that publish results (results-admin.spec.ts, results-family.spec.ts). The database never lets a
+ * published result go, so the students of those results, and the markers and admin who worked on them, cannot be deleted.
+ * Each account that cannot go is renamed "kept-e2e-..." in profiles, so countTestUsers (which counts "e2e-%") does not
+ * count it as left over by a test. The rest are deleted as cleanup() does.
+ */
+export async function cleanupKeepingRecords(): Promise<void> {
+  for (const email of createdEmails) {
+    const p = await profileByEmail(email);
+    if (p) created.add(p.id);
+  }
+  for (const id of created) {
+    const { data: prof } = await svc().from("profiles").select("role, email").eq("id", id).maybeSingle();
+    if (!prof || prof.role === "owner") continue;
+    const { error } = await svc().auth.admin.deleteUser(id);
+    if (error && !/not found/i.test(error.message)) await svc().from("profiles").update({ email: `kept-${prof.email}` }).eq("id", id);
+  }
+  created.clear();
+  createdOwners.clear();
+  createdEmails.clear();
 }
 
 /** Confirmation (signup) or recovery link for an existing user, plus the token_hash form of it. */

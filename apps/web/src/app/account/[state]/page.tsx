@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import { bannedMessage, homeFor, roleLabel } from "@stem/shared";
+import { bannedMessage, homeFor } from "@stem/shared";
 import { AuthLayout } from "@/components/AuthLayout";
 import { AccountFooter, ResendConfirmationButton } from "@/components/AccountActions";
 import { createClient, getSessionProfile } from "@/lib/supabase/server";
@@ -69,34 +68,10 @@ async function Content({ params }: { params: Promise<{ state: string }> }) {
           </div>
         </AuthLayout>
       );
-    case "home": {
-      const supabase = await createClient();
-      const { data } = await supabase
-        .from("student_details")
-        .select("index_number")
-        .eq("profile_id", me.id)
-        .maybeSingle();
-      return (
-        <AuthLayout title={`Welcome, ${me.firstName}`} subtitle={roleLabel(me.role)} footer={footer}>
-          <dl className="space-y-3 text-sm">
-            {data?.index_number && (
-              <div>
-                <dt className="font-medium text-slate-500">Index number</dt>
-                <dd className="mt-0.5 text-lg font-semibold text-slate-900">{data.index_number}</dd>
-              </div>
-            )}
-          </dl>
-          <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Your dashboard is coming soon</p>
-          <nav aria-label="Exams" className="mt-4 flex flex-col gap-2 text-sm font-medium">
-            <Link href="/account/bookings" className="rounded-lg border border-slate-200 px-4 py-3 text-blue-700 hover:bg-slate-50">My bookings</Link>
-            {me.role === "student" && data?.index_number && (
-              <Link href={`/cards/${me.id}`} className="rounded-lg border border-slate-200 px-4 py-3 text-blue-700 hover:bg-slate-50">My index card</Link>
-            )}
-            <Link href="/exams" className="rounded-lg border border-slate-200 px-4 py-3 text-blue-700 hover:bg-slate-50">Exam timetable</Link>
-          </nav>
-        </AuthLayout>
-      );
-    }
+    case "home":
+      // homeFor sends an active student or parent to /student or /parent, so the check above has already redirected
+      // there: this is the old address, kept for anyone who has it saved.
+      return redirect(home);
   }
 }
 
