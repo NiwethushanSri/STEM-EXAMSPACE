@@ -165,9 +165,10 @@ export async function scriptStates(examId: string): Promise<Record<string, strin
   return Object.fromEntries((data ?? []).map((s) => [s.booking_id, s.state]));
 }
 
-/** The page has no sideways scroll at desktop (1440), tablet (768) and phone (390) widths. Ends at desktop width. */
-export async function noSidewaysScroll(page: Page, what: string): Promise<void> {
-  for (const width of [1440, 768, 390]) {
+/** The page has no sideways scroll at desktop (1440), tablet (768) and phone (390) widths, or at the widths given
+ * (results-family.spec.ts checks 1440, 820 and 390, as Phase 4A Task 7 asks). Ends at desktop width. */
+export async function noSidewaysScroll(page: Page, what: string, widths: readonly number[] = [1440, 768, 390]): Promise<void> {
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), { message: `${what} at ${width} px wide` })

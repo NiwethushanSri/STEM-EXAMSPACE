@@ -4,10 +4,13 @@ import {
   checkingAlerts,
   markingAlerts,
   parseMarkingDashboard,
+  parseResultsDashboard,
   parseScriptsDashboard,
   redFirst,
+  resultsAlerts,
   scriptsDashboardAlerts,
   type MarkingDashboard,
+  type ResultsDashboard,
   type ScriptsDashboard,
 } from "@/lib/alerts";
 
@@ -318,5 +321,84 @@ describe("redFirst", () => {
       "checking-with-lead",
     ]);
     expect(redFirst([])).toEqual([]);
+  });
+});
+
+const EXAM_A = "33333333-3333-4333-8333-333333333333";
+
+const RESULTS_ANSWER = {
+  ok: true,
+  to_prepare: 2,
+  prepared: 1,
+  scheduled: [{ exam_id: EXAM_A, title: "Maths mock", publish_at: "2026-12-05T09:00:00Z" }, { exam_id: "", title: "x", publish_at: "y" }],
+  failed: [{ exam_id: EXAM, title: "Science mock", failed_at: "2026-12-01T09:00:00Z", reason: "results_changed" }],
+  published_recent: 3,
+  remarks_waiting: 4,
+  remarks_marking: 1,
+  refunds_due: 2,
+};
+
+const NO_RESULTS: ResultsDashboard = {
+  toPrepare: 0,
+  prepared: 0,
+  scheduled: [],
+  failed: [],
+  publishedRecent: 0,
+  remarksWaiting: 0,
+  remarksMarking: 0,
+  refundsDue: 0,
+};
+
+describe("parseResultsDashboard", () => {
+  it("reads the results figures and leaves out malformed rows", () => {
+    expect(parseResultsDashboard(RESULTS_ANSWER)).toEqual({
+      toPrepare: 2,
+      prepared: 1,
+      scheduled: [{ examId: EXAM_A, title: "Maths mock", publishAt: "2026-12-05T09:00:00Z" }],
+      failed: [{ examId: EXAM, title: "Science mock", failedAt: "2026-12-01T09:00:00Z", reason: "results_changed" }],
+      publishedRecent: 3,
+      remarksWaiting: 4,
+      remarksMarking: 1,
+      refundsDue: 2,
+    });
+  });
+
+  it("is null for a refusal or a broken answer, and reads missing counts as 0", () => {
+    expect(parseResultsDashboard({ ok: false, code: "forbidden" })).toBeNull();
+    expect(parseResultsDashboard(null)).toBeNull();
+    expect(parseResultsDashboard({ ok: true })).toEqual(NO_RESULTS);
+  });
+});
+
+describe("resultsAlerts", () => {
+  it("results_alerts_texts_and_red_first: failed publications are red and first, then exams to prepare, re-marks that wait and fees due back", () => {
+    const d = parseResultsDashboard({ ...RESULTS_ANSWER, failed: [RESULTS_ANSWER.failed[0], RESULTS_ANSWER.failed[0], RESULTS_ANSWER.failed[0]] })!;
+    const alerts = resultsAlerts(d);
+    expect(alerts.map((a) => [a.tone, a.text])).toEqual([
+      ["red", "Results for 3 exams were not published at their time."],
+      ["amber", "2 exams have approved marking and no results yet."],
+      ["amber", "4 re-mark requests wait."],
+      ["amber", "2 re-mark fees are due back."],
+    ]);
+    expect(alerts.map((a) => a.href)).toEqual(["/admin#results-failed", "/admin/results", "/admin/results/remarks", "/admin/results/remarks"]);
+    expect(redFirst([...alerts].reverse())[0].tone).toBe("red");
+  });
+
+  it("says nothing when all is well, and uses the singular for one", () => {
+    expect(resultsAlerts(NO_RESULTS)).toEqual([]);
+    const one: ResultsDashboard = {
+      ...NO_RESULTS,
+      toPrepare: 1,
+      remarksWaiting: 1,
+      refundsDue: 1,
+      failed: [{ examId: EXAM, title: "Science mock", failedAt: "2026-12-01T09:00:00Z", reason: "results_changed" }],
+    };
+    expect(resultsAlerts(one).map((a) => a.text)).toEqual([
+      "Results for 1 exam were not published at their time.",
+      "1 exam has approved marking and no results yet.",
+      "1 re-mark request waits.",
+      "1 re-mark fee is due back.",
+    ]);
+    expect(resultsAlerts(one)[0].href).toBe(`/admin/results/${EXAM}`);
   });
 });

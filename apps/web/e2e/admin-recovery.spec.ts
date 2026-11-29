@@ -144,7 +144,7 @@ test("student_cannot_invoke_admin_server_action", async ({ page, browser, baseUR
   try {
     const sp = await ctx.newPage();
     await signInUI(sp, student.email, student.password);
-    await expect(sp).toHaveURL(/\/account\/home$/);
+    await expect(sp).toHaveURL(/\/(student|parent)$/);
     // The action is only reachable through the admin routes, which the proxy refuses for a student
     // before any action code runs (the action also re-checks the role itself; see actions.ts).
     const res = await ctx.request.post("/admin/accounts", {
@@ -153,7 +153,7 @@ test("student_cannot_invoke_admin_server_action", async ({ page, browser, baseUR
       maxRedirects: 0,
     });
     expect(res.status()).toBe(307);
-    expect(res.headers().location).toContain("/account/home");
+    expect(res.headers().location).toContain("/student");
     expect((await profileByEmail(t2.email))?.status).toBe("active");
   } finally {
     await ctx.close();
@@ -189,11 +189,11 @@ test("student_cannot_invoke_admin_action_from_any_route", async ({ page, browser
   try {
     const sp = await ctx.newPage();
     await signInUI(sp, student.email, student.password);
-    await expect(sp).toHaveURL(/\/account\/home$/);
+    await expect(sp).toHaveURL(/\/(student|parent)$/);
     // Server actions can be POSTed from any route (Next data-security docs): replay the captured accountAction
     // id from a signed-in student against t2. Either the action refuses (forbidden) or the route does not
     // know the id; in no case may it succeed.
-    const res = await ctx.request.post("/account/home", {
+    const res = await ctx.request.post("/student", {
       headers: { "Next-Action": actionId, Accept: "text/x-component", "Content-Type": "text/plain;charset=UTF-8" },
       data: body.replaceAll(t1.id, t2.id),
       maxRedirects: 0,

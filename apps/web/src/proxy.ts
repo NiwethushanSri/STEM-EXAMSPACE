@@ -17,9 +17,9 @@ const AREAS: Record<string, readonly AppRole[]> = {
   "/corrector": ["corrector"],
   // Markers and the staff who run marking; who may mark is the database's approval.
   "/marking": ["corrector", "teacher", "admin", "owner"],
-  // Mock sample-data areas: nobody may open them until their part of the build; visitors go home.
-  "/student": [],
-  "/parent": [],
+  // The family homes: each role opens its own.
+  "/student": ["student"],
+  "/parent": ["parent"],
 };
 
 function areaOf(pathname: string): string | null {
@@ -72,9 +72,11 @@ export async function proxy(request: NextRequest) {
   const home = homeFor(role, status, "web-staff");
 
   // Each account holds exactly one valid /account page (its status page); everything else goes there.
-  // The one extra page: active students and parents also reach My bookings (the page re-checks the account itself).
-  const bookings = pathname === "/account/bookings" && status === "active" && (role === "student" || role === "parent");
-  if (area === "/account") return pathname === home || bookings ? response : redirectTo(home);
+  // The extra pages: active students and parents also reach My bookings and their results (the pages re-check the
+  // account themselves).
+  const family = status === "active" && (role === "student" || role === "parent");
+  const familyPage = family && (pathname === "/account/bookings" || pathname === "/account/results" || pathname.startsWith("/account/results/"));
+  if (area === "/account") return pathname === home || familyPage ? response : redirectTo(home);
 
   const allowed = AREAS[area].includes(role) && status !== "suspended";
   return allowed ? response : redirectTo(home);

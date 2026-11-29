@@ -26,7 +26,7 @@ function webServerEnv(): Record<string, string> {
   };
 }
 
-const PORT = 3005;
+const PORT = Number(process.env.E2E_PORT ?? 3005);
 
 export default defineConfig({
   testDir: "./e2e",
