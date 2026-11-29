@@ -344,6 +344,8 @@ export type StructureContext = "save" | "file";
 const STRUCTURE_LOCKED = "Marking has started, so this can no longer be changed.";
 /** 3B Task 10: any change to an approved exam's marking (its questions, checks, scripts, reviews and markers). */
 const MARKING_APPROVED = "This exam's marking has been approved. An admin must withdraw the approval first.";
+/** 4A Task 3: an exam's results are scheduled or published, so neither they nor the marking approval change. */
+const RESULTS_PUBLISHED = "These results are published. Withdraw them first.";
 
 const structureMessages: Record<StructureContext, Record<string, string>> = {
   save: {
@@ -408,7 +410,7 @@ const TOO_MANY = "There are already 10 of these for this exam.";
  * marking_second_drop), practice and seeded scripts (marking_standard_set, as standardMessageFor says them), a marker
  * not cleared or paused, and the codes only a marker meets (practice_wait, practice_not_ready, locked), in the words
  * the marker reads; and (Task 10) the codes of approving an exam's marking (marking_approval_get, marking_approve,
- * marking_approval_withdraw). */
+ * marking_approval_withdraw; 4A Task 3: results_published, the approval stays while results are published). */
 const markingMessages: Record<string, string> = {
   forbidden: FORBIDDEN,
   reason_required: "Give a reason of 3 to 300 characters.",
@@ -426,6 +428,8 @@ const markingMessages: Record<string, string> = {
   marking_approved: MARKING_APPROVED,
   // 3B Task 10: approving an exam's marking while something still blocks it (marking_approve).
   not_all_checked: "Not every script is checked yet.",
+  // 4A Task 3: withdrawing the approval while the exam's results are scheduled or published.
+  results_published: RESULTS_PUBLISHED,
   // 3B Task 3: a second pass is never given to a marker who saw a name on the script.
   name_seen: NAME_SEEN,
   // 3B Task 4: the pieces "Second-mark these" (marking_second_add) or a drop (marking_second_drop) skipped.
@@ -677,4 +681,96 @@ const alertMessages: Record<string, string> = {
 export function alertMessageFor(code: string | null | undefined, reason?: string | null): string {
   if (code === "conflict") return reason === "closed" ? "This alert is already closed. Refresh the page." : releaseBlockedMessage(reason);
   return code && Object.hasOwn(alertMessages, code) ? alertMessages[code] : messages.internal;
+}
+
+/** 4A Tasks 3 and 4: failure codes of an exam's results, for admins (results_prepare, results_get, result_status_set,
+ * grade_boundaries_preview, grade_boundaries_set, results_export, results_publish, results_publish_cancel,
+ * results_withdraw), and the reasons a scheduled publication failed (exam_results.publish_failed_reason:
+ * marking_not_approved, approval_stale, results_changed; the minute job's own error, internal, is said by
+ * publishFailedMessageFor). missing_scripts comes with how many candidates were marked
+ * present on the register but have no script. invalid_input is short and names no field (Ruling R8); the two boundary
+ * functions' refusals go through boundariesMessageFor, which says what a set of boundaries must be. */
+const resultsMessages: Record<string, string> = {
+  forbidden: FORBIDDEN,
+  invalid_input: "Check the details and try again.",
+  not_found: "Not found. Refresh the page.",
+  reason_required: "Give a reason of 3 to 300 characters.",
+  marking_not_approved: "Approve this exam's marking first.",
+  approval_stale:
+    "A script arrived or changed after the marking was approved. Withdraw the approval and approve it again first.",
+  results_published: RESULTS_PUBLISHED,
+  results_changed: "The results changed since you checked them. Check them again.",
+  not_prepared: "Prepare the results first.",
+  already_scheduled: "A publication is already scheduled. Cancel it first.",
+  not_published: "These results are not published.",
+};
+
+/** Message for a results RPC failure code; unknown codes get the generic message. For missing_scripts, pass the
+ * refusal's count: "3 candidates were marked present but have no script. Set their status first." (one in the
+ * singular). */
+export function resultsMessageFor(code: string | null | undefined, count?: number | null): string {
+  if (code === "missing_scripts") {
+    if (count === 1) return "1 candidate was marked present but has no script. Set their status first.";
+    const who = typeof count === "number" && Number.isInteger(count) && count >= 0 ? String(count) : "Some";
+    return `${who} candidates were marked present but have no script. Set their status first.`;
+  }
+  return code && Object.hasOwn(resultsMessages, code) ? resultsMessages[code] : messages.internal;
+}
+
+/** 4A final review: why a scheduled publication did not go ahead (exam_results.publish_failed_reason), for the admin home
+ * and the exam's results page. internal is the minute job's own error: the results stay scheduled and it tries again
+ * every minute, so it does not say "Please try again" as an action's error does. Every other reason as
+ * resultsMessageFor says it; never a raw code. */
+export function publishFailedMessageFor(reason: string | null | undefined): string {
+  if (reason === "internal") return "Something went wrong when it was due. It is tried again every minute.";
+  return resultsMessageFor(reason);
+}
+
+/** Message for a failure code of the two boundary functions (grade_boundaries_preview, grade_boundaries_set): their
+ * invalid_input says what a set of boundaries must be (Ruling R8 keeps that guidance to them); every other code as
+ * resultsMessageFor says it. */
+export function boundariesMessageFor(code: string | null | undefined): string {
+  if (code === "invalid_input") {
+    return "Check the details. List 1 to 15 grades, top first, each with a label of 1 to 10 characters and a lowest mark below the one above and not above the paper's total. A reason can be 3 to 300 characters.";
+  }
+  return resultsMessageFor(code);
+}
+
+/** 4A Task 8: failure codes of re-mark requests: the family's (remark_request, remark_cancel) and the admin's
+ * (remark_fee_set, remark_mark_paid, remark_refuse, remark_refund_recorded, remarks_list). too_late comes with
+ * closes_at, 00:00 UK time on the first day requests are refused; its sentence names the day before, the last day one
+ * was taken (Ruling R20). invalid_input is short and names no field, as resultsMessageFor's is (Ruling R8). */
+const remarkMessages: Record<string, string> = {
+  forbidden: FORBIDDEN,
+  invalid_input: "Check the details and try again.",
+  not_found: "Not found. Refresh the page.",
+  reason_required: "Give a reason of 3 to 300 characters.",
+  remarks_closed: "Re-marks are not open for this exam.",
+  not_present: "Only a marked script can be re-marked.",
+  already_requested: "A re-mark has already been asked for.",
+  being_checked: "These results are being checked again.",
+  invalid_state: "This re-mark request has already moved on. Refresh the page.",
+  // 4A Task 9 (Ruling R25): remark_markers and remark_assign, while a name reported on the script is not yet masked.
+  name_visible_open: "A name is showing on this script. Fix the mask before giving it to another marker.",
+  marker_not_allowed: "This marker cannot re-mark this script.",
+  not_ready: "This re-mark cannot be assigned yet.",
+};
+
+const UK_LONG_DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "numeric", month: "long", year: "numeric" });
+
+/** The last day re-marks were taken, in UK time ("3 November 2026"): the London day just before closes_at (my_result's
+ * remark.closes_at, or a too_late refusal's); null when closes_at is not a time. */
+export function remarkLastDay(closesAt: string | null | undefined): string | null {
+  const t = closesAt ? Date.parse(closesAt) : Number.NaN;
+  return Number.isFinite(t) ? UK_LONG_DATE.format(new Date(t - 1)) : null;
+}
+
+/** Message for a re-mark RPC failure code; unknown codes get the generic message. For too_late, pass the refusal's
+ * closes_at: "Re-marks for this exam closed on 3 November 2026." (without one: "Re-marks for this exam have closed."). */
+export function remarkMessageFor(code: string | null | undefined, closesAt?: string | null): string {
+  if (code === "too_late") {
+    const day = remarkLastDay(closesAt);
+    return day ? `Re-marks for this exam closed on ${day}.` : "Re-marks for this exam have closed.";
+  }
+  return code && Object.hasOwn(remarkMessages, code) ? remarkMessages[code] : messages.internal;
 }

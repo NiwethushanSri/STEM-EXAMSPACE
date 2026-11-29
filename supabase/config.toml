@@ -437,6 +437,10 @@ verify_jwt = true
 [functions.marking-pictures]
 verify_jwt = true
 
+# A family's script picture links (results): signed for the caller's own token, after the database's check.
+[functions.result-pictures]
+verify_jwt = true
+
 [functions.paper-release-notify]
 verify_jwt = false
 

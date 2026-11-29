@@ -27,6 +27,12 @@ const tsconfigPath = resolve(import.meta.dirname, "tsconfig.json");
 const tsconfigBefore = readFileSync(tsconfigPath);
 let build;
 try {
+  // The dev server writes route types into .next/dev/types (git-ignored) and leaves the ones for pages that were later
+  // deleted, which fail the build's type-check. This build leaves that folder out; nothing is deleted, and the finally
+  // below puts tsconfig.json back as it was.
+  const tsconfig = JSON.parse(tsconfigBefore.toString("utf8"));
+  tsconfig.exclude = [...new Set([...(tsconfig.exclude ?? []), ".next/dev/types"])];
+  writeFileSync(tsconfigPath, JSON.stringify(tsconfig, null, 2) + "\n");
   build = run(["next", "build", "--webpack"], {
     NEXT_DIST_DIR: ".next-e2e",
     NEXT_PUBLIC_SUPABASE_URL: vars.SUPABASE_URL,

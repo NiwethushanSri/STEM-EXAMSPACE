@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Badge } from "@/components/AppShell";
 import { FOCUS } from "@/components/marking/ToolBar";
-import { fetchPictureLinks, PICTURE_LINK_SECONDS } from "@/lib/marking-pictures";
+import { fetchPictureLinks, PICTURE_LINK_SECONDS, type PictureLinks } from "@/lib/marking-pictures";
 import { accessCheckOutcome } from "@/lib/marking-screen";
 
 const BUTTON = `inline-flex min-h-11 items-center justify-center rounded border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`;
@@ -22,11 +22,18 @@ type Problem = "refused" | "failed";
  */
 export function PagesViewer({
   unitId,
+  fetchLinks,
+  noPictureText = "This page has no marking picture yet.",
   pages,
   highlight,
   overlay,
 }: {
-  unitId: string;
+  /** The piece whose pages these are; asked of the marking-pictures function. Not needed when `fetchLinks` is given. */
+  unitId?: string;
+  /** Another way to ask for links (a family's own script asks result-pictures by booking). */
+  fetchLinks?: (pageIds: string[]) => Promise<PictureLinks>;
+  /** What a page without a picture says. */
+  noPictureText?: string;
   pages: { n: number; page_id: string; has_picture?: boolean }[];
   highlight?: string;
   /** 3B Task 8: drawn over the shown page's picture, exactly on it (the lead's review shows a marker's marks there). */
@@ -48,7 +55,7 @@ export function PagesViewer({
     setLinks((m) => withoutKey(m, id));
     setProblems((m) => withoutKey(m, id));
     try {
-      const r = await fetchPictureLinks(unitId, [id]);
+      const r = await (fetchLinks ? fetchLinks([id]) : fetchPictureLinks(unitId ?? "", [id]));
       const url = r.ok ? r.urls[id] : undefined;
       if (url) {
         setLinks((m) => ({ ...m, [id]: { url, at: Date.now() } }));
@@ -90,7 +97,7 @@ export function PagesViewer({
       </div>
       <div data-testid="pages-viewer-page" className="flex h-[65vh] items-center justify-center overflow-hidden rounded border border-slate-200 bg-slate-100">
         {noPicture ? (
-          <p className="p-6 text-center text-sm text-slate-700">This page has no marking picture yet.</p>
+          <p className="p-6 text-center text-sm text-slate-700">{noPictureText}</p>
         ) : link && !problem && overlay ? (
           // The picture at its own shape, as large as fits, with the overlay laid exactly on it.
           <div className="relative inline-block max-h-full max-w-full">

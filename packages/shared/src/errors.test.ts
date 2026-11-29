@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminBookingMessageFor, alertMessageFor, allocationMessageFor, releaseBlockedMessage,attendanceMessageFor, bannedMessage, collectionMessageFor, bookingMessageFor, examMessageFor, exceptionMessageFor, markerMessageFor, markingMessageFor, markingScreenMessageFor, markingWorkMessageFor, messageFor, paymentMessageFor, reviewMessageFor, scanMessageFor, scriptMessageFor, standardMessageFor, structureMessageFor, uploadMessageFor, type ErrorCode } from "./errors";
+import { adminBookingMessageFor, alertMessageFor, allocationMessageFor, releaseBlockedMessage,attendanceMessageFor, bannedMessage, boundariesMessageFor, collectionMessageFor, bookingMessageFor, examMessageFor, exceptionMessageFor, markerMessageFor, markingMessageFor, markingScreenMessageFor, markingWorkMessageFor, messageFor, paymentMessageFor, publishFailedMessageFor, remarkLastDay, remarkMessageFor, resultsMessageFor, reviewMessageFor, scanMessageFor, scriptMessageFor, standardMessageFor, structureMessageFor, uploadMessageFor, type ErrorCode } from "./errors";
 
 const table: Record<ErrorCode, string> = {
   email_in_use: "An account with this email already exists. Sign in or reset your password.",
@@ -488,5 +488,120 @@ describe("alertMessageFor and releaseBlockedMessage", () => {
     expect(alertMessageFor("nope")).toBe("Something went wrong. Please try again.");
     expect(alertMessageFor("__proto__")).toBe("Something went wrong. Please try again.");
     expect(alertMessageFor(undefined)).toBe("Something went wrong. Please try again.");
+  });
+});
+
+describe("resultsMessageFor (4A Task 3)", () => {
+  it("says why results cannot be prepared or changed", () => {
+    expect(resultsMessageFor("marking_not_approved")).toBe("Approve this exam's marking first.");
+    expect(resultsMessageFor("approval_stale")).toBe(
+      "A script arrived or changed after the marking was approved. Withdraw the approval and approve it again first.");
+    expect(resultsMessageFor("results_published")).toBe("These results are published. Withdraw them first.");
+    expect(resultsMessageFor("reason_required")).toBe("Give a reason of 3 to 300 characters.");
+    expect(resultsMessageFor("forbidden")).toBe("You do not have permission to do that.");
+  });
+  it("says how many candidates have no script", () => {
+    expect(resultsMessageFor("missing_scripts", 3)).toBe("3 candidates were marked present but have no script. Set their status first.");
+    expect(resultsMessageFor("missing_scripts")).toBe("Some candidates were marked present but have no script. Set their status first.");
+    expect(resultsMessageFor("missing_scripts", -1)).toBe("Some candidates were marked present but have no script. Set their status first.");
+  });
+  it("says the marking approval stays while results are published", () => {
+    expect(markingMessageFor("results_published")).toBe("These results are published. Withdraw them first.");
+  });
+  it("falls back to the generic message", () => {
+    expect(resultsMessageFor("nope")).toBe("Something went wrong. Please try again.");
+    expect(resultsMessageFor("__proto__")).toBe("Something went wrong. Please try again.");
+    expect(resultsMessageFor(undefined)).toBe("Something went wrong. Please try again.");
+  });
+});
+
+describe("resultsMessageFor (4A Task 4)", () => {
+  it("says why results cannot be published, scheduled, cancelled or withdrawn", () => {
+    expect(resultsMessageFor("results_changed")).toBe("The results changed since you checked them. Check them again.");
+    expect(resultsMessageFor("not_prepared")).toBe("Prepare the results first.");
+    expect(resultsMessageFor("already_scheduled")).toBe("A publication is already scheduled. Cancel it first.");
+    expect(resultsMessageFor("not_published")).toBe("These results are not published.");
+  });
+  it("says one candidate in the singular (Ruling R8)", () => {
+    expect(resultsMessageFor("missing_scripts", 1)).toBe("1 candidate was marked present but has no script. Set their status first.");
+    expect(resultsMessageFor("missing_scripts", 2)).toBe("2 candidates were marked present but have no script. Set their status first.");
+  });
+  it("keeps invalid_input short, naming no grade boundaries (Ruling R8)", () => {
+    expect(resultsMessageFor("invalid_input")).toBe("Check the details and try again.");
+  });
+});
+
+describe("publishFailedMessageFor (4A final review)", () => {
+  it("says an error at the time set is tried again, in a plain sentence", () => {
+    expect(publishFailedMessageFor("internal")).toBe("Something went wrong when it was due. It is tried again every minute.");
+  });
+  it("says the other reasons as resultsMessageFor does", () => {
+    expect(publishFailedMessageFor("approval_stale")).toBe(
+      "A script arrived or changed after the marking was approved. Withdraw the approval and approve it again first.");
+    expect(publishFailedMessageFor("results_changed")).toBe("The results changed since you checked them. Check them again.");
+    expect(publishFailedMessageFor("marking_not_approved")).toBe("Approve this exam's marking first.");
+  });
+  it("never shows a raw code", () => {
+    for (const code of ["internal", "nope", "", null, undefined]) {
+      expect(publishFailedMessageFor(code)).toMatch(/^[A-Z].*\.$/);
+      expect(publishFailedMessageFor(code)).not.toMatch(/_/);
+    }
+    // An action's own error is still the generic sentence (not "tried again every minute").
+    expect(resultsMessageFor("internal")).toBe("Something went wrong. Please try again.");
+  });
+});
+
+describe("boundariesMessageFor (4A Task 4 fix, Ruling R8)", () => {
+  it("keeps the boundary guidance for the two boundary functions only", () => {
+    expect(boundariesMessageFor("invalid_input")).toBe(
+      "Check the details. List 1 to 15 grades, top first, each with a label of 1 to 10 characters and a lowest mark below the one above and not above the paper's total. A reason can be 3 to 300 characters.");
+    expect(resultsMessageFor("invalid_input")).toBe("Check the details and try again.");
+  });
+  it("says everything else as resultsMessageFor does", () => {
+    expect(boundariesMessageFor("results_published")).toBe("These results are published. Withdraw them first.");
+    expect(boundariesMessageFor("not_found")).toBe("Not found. Refresh the page.");
+    expect(boundariesMessageFor("nope")).toBe("Something went wrong. Please try again.");
+  });
+});
+
+describe("remarkMessageFor (4A Task 8)", () => {
+  it("says the brief's sentences for a family's refused request", () => {
+    expect(remarkMessageFor("remarks_closed")).toBe("Re-marks are not open for this exam.");
+    expect(remarkMessageFor("not_present")).toBe("Only a marked script can be re-marked.");
+    expect(remarkMessageFor("being_checked")).toBe("These results are being checked again.");
+    expect(remarkMessageFor("already_requested")).toBe("A re-mark has already been asked for.");
+    expect(remarkMessageFor("not_found")).toBe("Not found. Refresh the page.");
+  });
+  it("names the last day re-marks were taken, the day before closes_at, in UK time (Ruling R20)", () => {
+    // First published 20 October 2026 (summer time): closed at 00:00 on 4 November (winter time); the last day is 3 November.
+    expect(remarkMessageFor("too_late", "2026-11-04T00:00:00+00:00")).toBe("Re-marks for this exam closed on 3 November 2026.");
+    // First published 20 March 2027 (winter time): closed at 00:00 UK time on 4 April, which is 23:00 UTC on 3 April.
+    expect(remarkMessageFor("too_late", "2027-04-03T23:00:00+00:00")).toBe("Re-marks for this exam closed on 3 April 2027.");
+    expect(remarkLastDay("2027-04-03T23:00:00+00:00")).toBe("3 April 2027");
+    expect(remarkLastDay("2026-11-04T00:00:00+00:00")).toBe("3 November 2026");
+  });
+  it("says re-marks have closed when no time comes with too_late", () => {
+    expect(remarkMessageFor("too_late")).toBe("Re-marks for this exam have closed.");
+    expect(remarkMessageFor("too_late", "not a time")).toBe("Re-marks for this exam have closed.");
+    expect(remarkLastDay(null)).toBeNull();
+    expect(remarkLastDay("")).toBeNull();
+  });
+  it("maps the admin's codes", () => {
+    expect(remarkMessageFor("forbidden")).toBe("You do not have permission to do that.");
+    expect(remarkMessageFor("invalid_input")).toBe("Check the details and try again.");
+    expect(remarkMessageFor("reason_required")).toBe("Give a reason of 3 to 300 characters.");
+    expect(remarkMessageFor("invalid_state")).toBe("This re-mark request has already moved on. Refresh the page.");
+  });
+  it("says a name is showing until the mask is fixed (4A Task 9, Ruling R25)", () => {
+    expect(remarkMessageFor("marker_not_allowed")).toBe("This marker cannot re-mark this script.");
+    expect(remarkMessageFor("not_ready")).toBe("This re-mark cannot be assigned yet.");
+    expect(remarkMessageFor("name_visible_open")).toBe(
+      "A name is showing on this script. Fix the mask before giving it to another marker.",
+    );
+  });
+  it("falls back to the generic message", () => {
+    expect(remarkMessageFor("nope")).toBe("Something went wrong. Please try again.");
+    expect(remarkMessageFor("__proto__")).toBe("Something went wrong. Please try again.");
+    expect(remarkMessageFor(null)).toBe("Something went wrong. Please try again.");
   });
 });

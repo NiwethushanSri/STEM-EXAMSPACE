@@ -8,16 +8,20 @@ import {
   checkingAlerts,
   markingAlerts,
   parseMarkingDashboard,
+  parseResultsDashboard,
   parseScriptsDashboard,
   redFirst,
+  resultsAlerts,
   scriptsDashboardAlerts,
   type MarkingDashboard,
+  type ResultsDashboard,
   type ScriptsDashboard,
   type StaffAlert,
 } from "@/lib/alerts";
 import { loadExamsMissingPaper, loadExamsRolesUnchecked } from "@/lib/exams-staff";
 import { missingPaperWarning } from "@/lib/print-pack";
 import { formatLondon } from "@/lib/money";
+import { publishFailedMessageFor } from "@stem/shared";
 import { requireStaff } from "@/lib/staff-gate";
 import { createClient } from "@/lib/supabase/server";
 
@@ -306,6 +310,79 @@ async function MarkingOverview() {
   return <MarkingDashboardView d={d} now={new Date()} />;
 }
 
+/** The results figures (public.results_dashboard): exams to prepare, scheduled, published in the last 14 days and
+ * re-marks waiting, the alerts (a failed publication is red and first), and the exams set to publish at a time. */
+function ResultsDashboardView({ d }: { d: ResultsDashboard }) {
+  const alerts = redFirst(resultsAlerts(d));
+  return (
+    <div className="mb-6 space-y-4" data-testid="results-dashboard">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Tile label="Exams to prepare" value={d.toPrepare} href="/admin/results" testId="tile-results-to-prepare" />
+        <Tile label="Scheduled to publish" value={d.scheduled.length} href="/admin/results" testId="tile-results-scheduled" />
+        <Tile label="Published in the last 14 days" value={d.publishedRecent} href="/admin/results" testId="tile-results-published" />
+        <Tile label="Re-marks waiting" value={d.remarksWaiting} href="/admin/results/remarks" testId="tile-results-remarks" />
+      </div>
+
+      {alerts.length > 0 && <StaffAlerts title="Results: needs action" alerts={alerts} testId="results-alerts" />}
+
+      {d.failed.length > 0 && (
+        <div id="results-failed">
+          <Card title="Results not published at their time">
+            <ul className="divide-y divide-slate-100 text-sm" data-testid="results-failed">
+              {d.failed.map((e) => (
+                <li key={e.examId} className="flex items-center justify-between gap-3 py-2.5">
+                  <span>
+                    <span className="font-medium">{e.title}</span> · due {formatLondon(e.failedAt)} (UK time)
+                    <span className="block text-slate-600">{publishFailedMessageFor(e.reason)}</span>
+                  </span>
+                  <Link href={`/admin/results/${e.examId}`} className="text-blue-700 underline">
+                    Open
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      )}
+
+      {d.scheduled.length > 0 && (
+        <Card title="Results set to publish">
+          <ul className="divide-y divide-slate-100 text-sm" data-testid="results-scheduled">
+            {d.scheduled.map((e) => (
+              <li key={e.examId} className="flex items-center justify-between py-2.5">
+                <span>
+                  <span className="font-medium">{e.title}</span> · {formatLondon(e.publishAt)}
+                </span>
+                <Link href={`/admin/results/${e.examId}`} className="text-blue-700 underline">
+                  Open
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+/** The results part of the operations dashboard (public.results_dashboard). */
+async function ResultsOverview() {
+  await requireStaff(["admin", "owner"]);
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("results_dashboard", {});
+  const d = error ? null : parseResultsDashboard(data);
+  if (!d) {
+    return (
+      <div className="mb-6">
+        <Card title="Results">
+          <p role="alert" className="text-sm text-red-700">The results figures could not be loaded. Refresh the page to try again.</p>
+        </Card>
+      </div>
+    );
+  }
+  return <ResultsDashboardView d={d} />;
+}
+
 /** How many family emails (receipts and the like) are still to be sent; 0 when it cannot be read. */
 async function familyNoticesWaiting(supabase: Awaited<ReturnType<typeof createClient>>): Promise<number> {
   const { data, error } = await supabase.rpc("script_family_notices_waiting", {});
@@ -328,6 +405,9 @@ export default function AdminDashboard() {
       </Suspense>
       <Suspense fallback={<p className="mb-6 text-sm text-slate-500">Loading the marking figures...</p>}>
         <MarkingOverview />
+      </Suspense>
+      <Suspense fallback={<p className="mb-6 text-sm text-slate-500">Loading the results figures...</p>}>
+        <ResultsOverview />
       </Suspense>
       <AccountsOverview accountsHref="/admin/accounts" roles={["admin", "owner"]} />
     </AppShell>

@@ -433,6 +433,50 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"exam_results": {
+                  Row: {
+                    "cohort": Json | null,"exam_id": string,"first_published_at": string | null,"prepared_at": string | null,"prepared_by": string | null,"publish_at": string | null,"publish_failed_at": string | null,"publish_failed_reason": string | null,"published_at": string | null,"published_by": string | null,"remark_fee_pence": number | null,"state": Database["public"]['Enums']["results_state"],"updated_at": string,"version": number,"withdraw_reason": string | null,"withdrawn_at": string | null,"withdrawn_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cohort"?: Json | null,"exam_id": string,"first_published_at"?: string | null,"prepared_at"?: string | null,"prepared_by"?: string | null,"publish_at"?: string | null,"publish_failed_at"?: string | null,"publish_failed_reason"?: string | null,"published_at"?: string | null,"published_by"?: string | null,"remark_fee_pence"?: number | null,"state"?: Database["public"]['Enums']["results_state"],"updated_at"?: string,"version"?: number,"withdraw_reason"?: string | null,"withdrawn_at"?: string | null,"withdrawn_by"?: string | null
+                  }
+                  Update: {
+                    "cohort"?: Json | null,"exam_id"?: string,"first_published_at"?: string | null,"prepared_at"?: string | null,"prepared_by"?: string | null,"publish_at"?: string | null,"publish_failed_at"?: string | null,"publish_failed_reason"?: string | null,"published_at"?: string | null,"published_by"?: string | null,"remark_fee_pence"?: number | null,"state"?: Database["public"]['Enums']["results_state"],"updated_at"?: string,"version"?: number,"withdraw_reason"?: string | null,"withdrawn_at"?: string | null,"withdrawn_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "exam_results_exam_id_fkey"
+      columns: ["exam_id"]
+isOneToOne: true
+      referencedRelation: "exams"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "exam_results_exam_id_fkey"
+      columns: ["exam_id"]
+isOneToOne: true
+      referencedRelation: "exams_public"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "exam_results_prepared_by_fkey"
+      columns: ["prepared_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "exam_results_published_by_fkey"
+      columns: ["published_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "exam_results_withdrawn_by_fkey"
+      columns: ["withdrawn_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"exams": {
                   Row: {
                     "allowed_materials": string | null,"booking_deadline": string,"created_at": string,"created_by": string | null,"currency": string,"duration_minutes": number,"exam_code": string,"format": Database["public"]['Enums']["exam_format"],"home_rules": string | null,"id": string,"paper": string,"price_confirmed": boolean,"price_pence": number,"release_held": boolean,"release_minutes_before": number,"release_notified_at": string | null,"released_early_at": string | null,"spare_pages": number,"starts_at": string,"status": Database["public"]['Enums']["exam_status"],"subject_id": number,"title": string,"updated_at": string
@@ -490,6 +534,38 @@ isOneToOne: false
       columns: ["unit_id"]
 isOneToOne: false
       referencedRelation: "marking_units"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"grade_boundaries": {
+                  Row: {
+                    "exam_id": string,"grade": string,"min_mark": number,"position": number,"set_at": string,"set_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "exam_id": string,"grade": string,"min_mark": number,"position": number,"set_at"?: string,"set_by"?: string | null
+                  }
+                  Update: {
+                    "exam_id"?: string,"grade"?: string,"min_mark"?: number,"position"?: number,"set_at"?: string,"set_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "grade_boundaries_exam_id_fkey"
+      columns: ["exam_id"]
+isOneToOne: false
+      referencedRelation: "exams"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "grade_boundaries_exam_id_fkey"
+      columns: ["exam_id"]
+isOneToOne: false
+      referencedRelation: "exams_public"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "grade_boundaries_set_by_fkey"
+      columns: ["set_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
                   ]
@@ -1231,6 +1307,132 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"remark_requests": {
+                  Row: {
+                    "assigned_at": string | null,"booking_id": string,"changed": boolean | null,"done_at": string | null,"exam_id": string,"fee_pence": number,"id": string,"marker_id": string | null,"paid_at": string | null,"paid_by": string | null,"paid_note": string | null,"reason": string | null,"refund_due": boolean,"refund_note": string | null,"refunded_at": string | null,"refunded_by": string | null,"refused_at": string | null,"refused_by": string | null,"refused_reason": string | null,"requested_at": string,"requested_by": string,"result_id": string,"state": Database["public"]['Enums']["remark_state"],"total_after": number | null,"total_before": number | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "assigned_at"?: string | null,"booking_id": string,"changed"?: boolean | null,"done_at"?: string | null,"exam_id": string,"fee_pence": number,"id"?: string,"marker_id"?: string | null,"paid_at"?: string | null,"paid_by"?: string | null,"paid_note"?: string | null,"reason"?: string | null,"refund_due"?: boolean,"refund_note"?: string | null,"refunded_at"?: string | null,"refunded_by"?: string | null,"refused_at"?: string | null,"refused_by"?: string | null,"refused_reason"?: string | null,"requested_at": string,"requested_by": string,"result_id": string,"state": Database["public"]['Enums']["remark_state"],"total_after"?: number | null,"total_before"?: number | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "assigned_at"?: string | null,"booking_id"?: string,"changed"?: boolean | null,"done_at"?: string | null,"exam_id"?: string,"fee_pence"?: number,"id"?: string,"marker_id"?: string | null,"paid_at"?: string | null,"paid_by"?: string | null,"paid_note"?: string | null,"reason"?: string | null,"refund_due"?: boolean,"refund_note"?: string | null,"refunded_at"?: string | null,"refunded_by"?: string | null,"refused_at"?: string | null,"refused_by"?: string | null,"refused_reason"?: string | null,"requested_at"?: string,"requested_by"?: string,"result_id"?: string,"state"?: Database["public"]['Enums']["remark_state"],"total_after"?: number | null,"total_before"?: number | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "remark_requests_booking_id_fkey"
+      columns: ["booking_id"]
+isOneToOne: true
+      referencedRelation: "bookings"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "remark_requests_exam_id_fkey"
+      columns: ["exam_id"]
+isOneToOne: false
+      referencedRelation: "exams"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "remark_requests_exam_id_fkey"
+      columns: ["exam_id"]
+isOneToOne: false
+      referencedRelation: "exams_public"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "remark_requests_marker_id_fkey"
+      columns: ["marker_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "remark_requests_paid_by_fkey"
+      columns: ["paid_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "remark_requests_refunded_by_fkey"
+      columns: ["refunded_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "remark_requests_refused_by_fkey"
+      columns: ["refused_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "remark_requests_result_id_fkey"
+      columns: ["result_id"]
+isOneToOne: false
+      referencedRelation: "results"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"result_versions": {
+                  Row: {
+                    "made_at": string,"made_by": string | null,"published_at": string,"reason": string | null,"result_id": string,"snapshot": NonNullable<Json>,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "made_at"?: string,"made_by"?: string | null,"published_at": string,"reason"?: string | null,"result_id": string,"snapshot": NonNullable<Json>,"version": number
+                  }
+                  Update: {
+                    "made_at"?: string,"made_by"?: string | null,"published_at"?: string,"reason"?: string | null,"result_id"?: string,"snapshot"?: NonNullable<Json>,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "result_versions_result_id_fkey"
+      columns: ["result_id"]
+isOneToOne: false
+      referencedRelation: "results"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"results": {
+                  Row: {
+                    "booking_id": string,"exam_id": string,"grade": string | null,"id": string,"max_total": number,"percentage": number | null,"question_marks": NonNullable<Json>,"rank": number | null,"rank_cohort": number | null,"remarked": boolean,"script_id": string | null,"sitting": Database["public"]['Enums']["sitting_mode"],"status": Database["public"]['Enums']["result_status"],"status_reason": string | null,"status_set": boolean,"student_id": string,"total": number | null,"updated_at": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "booking_id": string,"exam_id": string,"grade"?: string | null,"id"?: string,"max_total": number,"percentage"?: number | null,"question_marks"?: NonNullable<Json>,"rank"?: number | null,"rank_cohort"?: number | null,"remarked"?: boolean,"script_id"?: string | null,"sitting": Database["public"]['Enums']["sitting_mode"],"status": Database["public"]['Enums']["result_status"],"status_reason"?: string | null,"status_set"?: boolean,"student_id": string,"total"?: number | null,"updated_at"?: string,"version"?: number
+                  }
+                  Update: {
+                    "booking_id"?: string,"exam_id"?: string,"grade"?: string | null,"id"?: string,"max_total"?: number,"percentage"?: number | null,"question_marks"?: NonNullable<Json>,"rank"?: number | null,"rank_cohort"?: number | null,"remarked"?: boolean,"script_id"?: string | null,"sitting"?: Database["public"]['Enums']["sitting_mode"],"status"?: Database["public"]['Enums']["result_status"],"status_reason"?: string | null,"status_set"?: boolean,"student_id"?: string,"total"?: number | null,"updated_at"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "results_booking_id_fkey"
+      columns: ["booking_id"]
+isOneToOne: true
+      referencedRelation: "bookings"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "results_exam_id_fkey"
+      columns: ["exam_id"]
+isOneToOne: false
+      referencedRelation: "exams"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "results_exam_id_fkey"
+      columns: ["exam_id"]
+isOneToOne: false
+      referencedRelation: "exams_public"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "results_script_id_fkey"
+      columns: ["script_id"]
+isOneToOne: false
+      referencedRelation: "scripts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "results_student_id_fkey"
+      columns: ["student_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"scan_batches": {
                   Row: {
                     "centre_id": string,"created_at": string,"created_by": string | null,"exam_id": string,"id": string,"manifest_id": string | null,"number": string,"submitted_at": string | null
@@ -1273,14 +1475,14 @@ isOneToOne: false
                   ]
                 },"script_notices": {
                   Row: {
-                    "alert_id": string | null,"attempts": number,"claimed_at": string | null,"created_at": string,"dedupe_key": string | null,"exam_id": string | null,"exception_id": string | null,"exception_kind": string | null,"group_id": string | null,"id": number,"kind": string,"script_id": string | null,"sent_at": string | null,"skipped_at": string | null,"submission_id": string | null,"script_notice_content": Json | null,"script_notice_count": number | null,"script_notice_recipients": Json | null
+                    "alert_id": string | null,"attempts": number,"booking_id": string | null,"claimed_at": string | null,"created_at": string,"dedupe_key": string | null,"exam_id": string | null,"exception_id": string | null,"exception_kind": string | null,"group_id": string | null,"id": number,"kind": string,"script_id": string | null,"sent_at": string | null,"skipped_at": string | null,"submission_id": string | null,"script_notice_content": Json | null,"script_notice_count": number | null,"script_notice_recipients": Json | null
                   }
                   ComputedFields: "script_notice_content" | "script_notice_count" | "script_notice_recipients"
                   Insert: {
-                    "alert_id"?: string | null,"attempts"?: number,"claimed_at"?: string | null,"created_at"?: string,"dedupe_key"?: string | null,"exam_id"?: string | null,"exception_id"?: string | null,"exception_kind"?: string | null,"group_id"?: string | null,"id"?: never,"kind": string,"script_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"submission_id"?: string | null
+                    "alert_id"?: string | null,"attempts"?: number,"booking_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"dedupe_key"?: string | null,"exam_id"?: string | null,"exception_id"?: string | null,"exception_kind"?: string | null,"group_id"?: string | null,"id"?: never,"kind": string,"script_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"submission_id"?: string | null
                   }
                   Update: {
-                    "alert_id"?: string | null,"attempts"?: number,"claimed_at"?: string | null,"created_at"?: string,"dedupe_key"?: string | null,"exam_id"?: string | null,"exception_id"?: string | null,"exception_kind"?: string | null,"group_id"?: string | null,"id"?: never,"kind"?: string,"script_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"submission_id"?: string | null
+                    "alert_id"?: string | null,"attempts"?: number,"booking_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"dedupe_key"?: string | null,"exam_id"?: string | null,"exception_id"?: string | null,"exception_kind"?: string | null,"group_id"?: string | null,"id"?: never,"kind"?: string,"script_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"submission_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -1288,6 +1490,12 @@ isOneToOne: false
       columns: ["alert_id"]
 isOneToOne: false
       referencedRelation: "marking_alerts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "script_notices_booking_id_fkey"
+      columns: ["booking_id"]
+isOneToOne: false
+      referencedRelation: "bookings"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "script_notices_exception_id_fkey"
@@ -1797,6 +2005,12 @@ isOneToOne: false
 "exam_code_generate":
 { Args: { "p_paper": string,"p_self": string,"p_starts_at": string,"p_subject": number }; Returns: string
                            },
+"exam_grades":
+{ Args: { "p_exam": string }; Returns: Json
+                           },
+"exam_max_total":
+{ Args: { "p_exam": string }; Returns: number
+                           },
 "exam_structure_get":
 { Args: { "p_exam": string }; Returns: Json
                            },
@@ -1820,6 +2034,15 @@ isOneToOne: false
                            },
 "family_has_booking":
 { Args: { "p_exam": string }; Returns: boolean
+                           },
+"grade_boundaries_preview":
+{ Args: { "p_exam": string,"p_grades": Json }; Returns: Json
+                           },
+"grade_boundaries_set":
+{ Args: { "p_exam": string,"p_grades": Json,"p_reason"?: string }; Returns: Json
+                           },
+"grade_boundaries_valid":
+{ Args: { "p_grades": Json,"p_max": number }; Returns: boolean
                            },
 "home_booking_lock":
 { Args: { "p_booking": string }; Returns: undefined
@@ -1899,6 +2122,9 @@ isOneToOne: false
                            },
 "home_upload_type_ok":
 { Args: { "p_kind": Database["public"]['Enums']["upload_kind"],"p_mime": string }; Returns: boolean
+                           },
+"is_family_of":
+{ Args: { "p_student": string }; Returns: boolean
                            },
 "is_lead_for":
 { Args: { "p_subject": number,"p_user": string }; Returns: boolean
@@ -2376,6 +2602,12 @@ isOneToOne: false
 "money_totals":
 { Args: { "p_from": string,"p_to": string }; Returns: Json
                            },
+"my_result":
+{ Args: { "p_booking": string }; Returns: Json
+                           },
+"my_results":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "my_role":
 { Args: Record<PropertyKey, never>; Returns: Database["public"]['Enums']["app_role"]
                            },
@@ -2496,6 +2728,57 @@ isOneToOne: false
 "reject_student_tx":
 { Args: { "p_actor": string,"p_student": string }; Returns: string
                            },
+"remark_assign":
+{ Args: { "p_marker": string,"p_request": string }; Returns: Json
+                           },
+"remark_cancel":
+{ Args: { "p_request": string }; Returns: Json
+                           },
+"remark_closes_at":
+{ Args: { "p_first_published_at": string }; Returns: string
+                           },
+"remark_fee_set":
+{ Args: { "p_exam": string,"p_fee_pence": number,"p_reason"?: string }; Returns: Json
+                           },
+"remark_finish":
+{ Args: { "p_script": string }; Returns: boolean
+                           },
+"remark_mark_paid":
+{ Args: { "p_note": string,"p_request": string }; Returns: Json
+                           },
+"remark_marker_ok":
+{ Args: { "p_marker": string,"p_script": string }; Returns: boolean
+                           },
+"remark_markers":
+{ Args: { "p_request": string }; Returns: Json
+                           },
+"remark_name_showing":
+{ Args: { "p_script": string }; Returns: boolean
+                           },
+"remark_pounds":
+{ Args: { "p_pence": number }; Returns: string
+                           },
+"remark_refund_recorded":
+{ Args: { "p_note": string,"p_request": string }; Returns: Json
+                           },
+"remark_refusal":
+{ Args: { "p_booking": string,"p_now": string }; Returns: Json
+                           },
+"remark_refuse":
+{ Args: { "p_reason": string,"p_request": string }; Returns: Json
+                           },
+"remark_request":
+{ Args: { "p_booking": string,"p_now"?: string,"p_reason"?: string }; Returns: Json
+                           },
+"remark_return":
+{ Args: { "p_request": string }; Returns: number
+                           },
+"remark_take_back":
+{ Args: { "p_reason": string,"p_request": string }; Returns: Json
+                           },
+"remarks_list":
+{ Args: { "p_exam"?: string }; Returns: Json
+                           },
 "remove_exam_insert":
 { Args: { "p_paper": string,"p_reason": string }; Returns: Json
                            },
@@ -2513,6 +2796,97 @@ isOneToOne: false
                            },
 "request_parent_link_tx":
 { Args: { "p_dob": string,"p_index": string,"p_parent": string }; Returns: boolean
+                           },
+"result_cohort_min":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"result_grade":
+{ Args: { "p_grades": Json,"p_total": number }; Returns: string
+                           },
+"result_percentage":
+{ Args: { "p_max": number,"p_total": number }; Returns: number
+                           },
+"result_picture_paths":
+{ Args: { "p_booking": string,"p_pages": (string)[] }; Returns: {
+              "page_id": string,"path": string
+            }[]
+                           },
+"result_rank":
+{ Args: { "p_total": number,"p_totals": (number)[] }; Returns: number
+                           },
+"result_script_get":
+{ Args: { "p_booking": string }; Returns: Json
+                           },
+"result_script_shown":
+{ Args: { "p_booking": string }; Returns: string
+                           },
+"result_status_set":
+{ Args: { "p_booking": string,"p_reason": string,"p_status": string }; Returns: Json
+                           },
+"result_versions_record":
+{ Args: { "p_at": string,"p_bookings": (string)[],"p_by": string,"p_exam": string,"p_reason": string }; Returns: number
+                           },
+"results_cohort":
+{ Args: { "p_exam": string }; Returns: Json
+                           },
+"results_counts":
+{ Args: { "p_exam": string }; Returns: Json
+                           },
+"results_dashboard":
+{ Args: { "p_now"?: string }; Returns: Json
+                           },
+"results_derive":
+{ Args: { "p_bookings"?: (string)[],"p_exam": string }; Returns: {
+              "booking_id": string,"grade": string,"max_total": number,"percentage": number,"question_marks": Json,"script_id": string,"sitting": Database["public"]['Enums']["sitting_mode"],"status": Database["public"]['Enums']["result_status"],"student_id": string,"total": number
+            }[]
+                           },
+"results_export":
+{ Args: { "p_exam": string }; Returns: Json
+                           },
+"results_family_rows":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "booking_id": string,"exam_code": string,"exam_id": string,"exam_title": string,"first_name": string,"index_number": string,"published": boolean,"published_at": string,"script_id": string,"shown": Json,"starts_at": string,"student_id": string,"subject": string,"version": number
+            }[]
+                           },
+"results_get":
+{ Args: { "p_exam": string }; Returns: Json
+                           },
+"results_missing":
+{ Args: { "p_exam": string }; Returns: {
+              "booking_id": string,"student_id": string
+            }[]
+                           },
+"results_prepare":
+{ Args: { "p_exam": string }; Returns: Json
+                           },
+"results_publish":
+{ Args: { "p_at"?: string,"p_exam": string,"p_now"?: string,"p_version": number }; Returns: Json
+                           },
+"results_publish_cancel":
+{ Args: { "p_exam": string }; Returns: Json
+                           },
+"results_publish_now":
+{ Args: { "p_by": string,"p_exam": string,"p_now": string }; Returns: number
+                           },
+"results_questions":
+{ Args: { "p_exam": string }; Returns: {
+              "label": string,"leaf": boolean,"max_mark": number,"path": (number)[],"question_id": string
+            }[]
+                           },
+"results_rank":
+{ Args: { "p_exam": string }; Returns: undefined
+                           },
+"results_tick":
+{ Args: { "p_now"?: string }; Returns: undefined
+                           },
+"results_unchanged":
+{ Args: { "p_exam": string }; Returns: boolean
+                           },
+"results_withdraw":
+{ Args: { "p_exam": string,"p_reason": string }; Returns: Json
+                           },
+"results_write":
+{ Args: { "p_bookings"?: (string)[],"p_exam": string }; Returns: undefined
                            },
 "save_exam":
 { Args: { "p_booking_deadline": string,"p_centres": Json,"p_duration_minutes": number,"p_format": Database["public"]['Enums']["exam_format"],"p_id": string,"p_paper": string,"p_price_pence": number,"p_starts_at": string,"p_subject_id": number,"p_title": string }; Returns: Json
@@ -2936,7 +3310,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "account_status": "unconfirmed"|"pending"|"profile_incomplete"|"active"|"suspended","app_role": "owner"|"admin"|"teacher"|"tutor"|"corrector"|"student"|"parent","attendance_status": "present"|"late"|"absent","booking_status": "awaiting_payment"|"paid"|"cancel_requested"|"refunded"|"part_refunded"|"cancelled"|"expired","exam_format": "in_person"|"online"|"both","exam_status": "draft"|"published"|"cancelled"|"completed","exception_kind": "no_code"|"unknown_code"|"other_exam"|"not_expected"|"duplicate"|"missing_pages"|"uncoded_family_page"|"mixed_versions"|"poor_quality"|"late"|"name_visible"|"processing_failed","job_state": "queued"|"running"|"done"|"failed","marking_kind": "live"|"second"|"seed"|"practice"|"remark","marking_mode": "whole"|"by_question","page_role": "answer"|"cover"|"blank"|"information","page_state": "matched"|"blank"|"duplicate"|"unmatched"|"rejected","paper_download_kind": "home"|"print_pack"|"reprint"|"admin_preview","paper_kind": "paper"|"insert","script_source": "home"|"centre","script_state": "receiving"|"checking"|"needs_attention"|"verified"|"ready_to_mark"|"marking"|"marked"|"checked"|"final"|"withdrawn"|"void","sitting_mode": "centre"|"home","subject_kind": "school"|"entrance","submission_state": "draft"|"checking"|"received"|"needs_attention"|"rejected","upload_kind": "home_photo"|"home_pdf"|"scan_file","upload_state": "pending"|"stored"|"discarded"|"queued"|"processing"|"processed"|"failed"
+            "account_status": "unconfirmed"|"pending"|"profile_incomplete"|"active"|"suspended","app_role": "owner"|"admin"|"teacher"|"tutor"|"corrector"|"student"|"parent","attendance_status": "present"|"late"|"absent","booking_status": "awaiting_payment"|"paid"|"cancel_requested"|"refunded"|"part_refunded"|"cancelled"|"expired","exam_format": "in_person"|"online"|"both","exam_status": "draft"|"published"|"cancelled"|"completed","exception_kind": "no_code"|"unknown_code"|"other_exam"|"not_expected"|"duplicate"|"missing_pages"|"uncoded_family_page"|"mixed_versions"|"poor_quality"|"late"|"name_visible"|"processing_failed","job_state": "queued"|"running"|"done"|"failed","marking_kind": "live"|"second"|"seed"|"practice"|"remark","marking_mode": "whole"|"by_question","page_role": "answer"|"cover"|"blank"|"information","page_state": "matched"|"blank"|"duplicate"|"unmatched"|"rejected","paper_download_kind": "home"|"print_pack"|"reprint"|"admin_preview","paper_kind": "paper"|"insert","remark_state": "requested"|"paid"|"marking"|"done"|"refused"|"cancelled","result_status": "present"|"absent"|"withdrawn"|"incomplete"|"disqualified","results_state": "none"|"prepared"|"scheduled"|"published"|"withdrawn","script_source": "home"|"centre","script_state": "receiving"|"checking"|"needs_attention"|"verified"|"ready_to_mark"|"marking"|"marked"|"checked"|"final"|"withdrawn"|"void","sitting_mode": "centre"|"home","subject_kind": "school"|"entrance","submission_state": "draft"|"checking"|"received"|"needs_attention"|"rejected","upload_kind": "home_photo"|"home_pdf"|"scan_file","upload_state": "pending"|"stored"|"discarded"|"queued"|"processing"|"processed"|"failed"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -3056,7 +3430,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "account_status": ["unconfirmed", "pending", "profile_incomplete", "active", "suspended"],"app_role": ["owner", "admin", "teacher", "tutor", "corrector", "student", "parent"],"attendance_status": ["present", "late", "absent"],"booking_status": ["awaiting_payment", "paid", "cancel_requested", "refunded", "part_refunded", "cancelled", "expired"],"exam_format": ["in_person", "online", "both"],"exam_status": ["draft", "published", "cancelled", "completed"],"exception_kind": ["no_code", "unknown_code", "other_exam", "not_expected", "duplicate", "missing_pages", "uncoded_family_page", "mixed_versions", "poor_quality", "late", "name_visible", "processing_failed"],"job_state": ["queued", "running", "done", "failed"],"marking_kind": ["live", "second", "seed", "practice", "remark"],"marking_mode": ["whole", "by_question"],"page_role": ["answer", "cover", "blank", "information"],"page_state": ["matched", "blank", "duplicate", "unmatched", "rejected"],"paper_download_kind": ["home", "print_pack", "reprint", "admin_preview"],"paper_kind": ["paper", "insert"],"script_source": ["home", "centre"],"script_state": ["receiving", "checking", "needs_attention", "verified", "ready_to_mark", "marking", "marked", "checked", "final", "withdrawn", "void"],"sitting_mode": ["centre", "home"],"subject_kind": ["school", "entrance"],"submission_state": ["draft", "checking", "received", "needs_attention", "rejected"],"upload_kind": ["home_photo", "home_pdf", "scan_file"],"upload_state": ["pending", "stored", "discarded", "queued", "processing", "processed", "failed"]
+            "account_status": ["unconfirmed", "pending", "profile_incomplete", "active", "suspended"],"app_role": ["owner", "admin", "teacher", "tutor", "corrector", "student", "parent"],"attendance_status": ["present", "late", "absent"],"booking_status": ["awaiting_payment", "paid", "cancel_requested", "refunded", "part_refunded", "cancelled", "expired"],"exam_format": ["in_person", "online", "both"],"exam_status": ["draft", "published", "cancelled", "completed"],"exception_kind": ["no_code", "unknown_code", "other_exam", "not_expected", "duplicate", "missing_pages", "uncoded_family_page", "mixed_versions", "poor_quality", "late", "name_visible", "processing_failed"],"job_state": ["queued", "running", "done", "failed"],"marking_kind": ["live", "second", "seed", "practice", "remark"],"marking_mode": ["whole", "by_question"],"page_role": ["answer", "cover", "blank", "information"],"page_state": ["matched", "blank", "duplicate", "unmatched", "rejected"],"paper_download_kind": ["home", "print_pack", "reprint", "admin_preview"],"paper_kind": ["paper", "insert"],"remark_state": ["requested", "paid", "marking", "done", "refused", "cancelled"],"result_status": ["present", "absent", "withdrawn", "incomplete", "disqualified"],"results_state": ["none", "prepared", "scheduled", "published", "withdrawn"],"script_source": ["home", "centre"],"script_state": ["receiving", "checking", "needs_attention", "verified", "ready_to_mark", "marking", "marked", "checked", "final", "withdrawn", "void"],"sitting_mode": ["centre", "home"],"subject_kind": ["school", "entrance"],"submission_state": ["draft", "checking", "received", "needs_attention", "rejected"],"upload_kind": ["home_photo", "home_pdf", "scan_file"],"upload_state": ["pending", "stored", "discarded", "queued", "processing", "processed", "failed"]
           }
         }
 } as const
