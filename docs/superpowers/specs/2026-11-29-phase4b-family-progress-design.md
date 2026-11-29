@@ -46,7 +46,7 @@ Families sit several mocks a year. Today each published result stands alone: a f
 ## Constraints carried from Phase 4A and the specification
 
 - **Published only.** Families, teachers and tutors read only what was published: the latest published version of each result (`result_versions`), never the live `results` row, never prepared or withdrawn results. A withdrawn result drops out of the progress view until it is published again.
-- **Comparisons with others (4A Call 8).** Only within the same sitting mode (home or centre), among present candidates. With fewer than 5, show nothing to compare and say "Too few candidates to compare." Show the average and the middle half (the middle 50% of marks), never the highest or lowest. A rank always says "out of N at home" or "at the centre".
+- **Comparisons with others (4A Call 8).** The average and the middle half (the middle 50% of marks) are the whole exam's figures exactly as 4A publishes them (`exam_results.cohort`, built by `results_cohort`: every present candidate, home and centre together), the same figures the 4A result page shows. With fewer than 5 present candidates, show nothing to compare and say "Too few candidates to compare." Never the highest or lowest. A rank is within the candidate's sitting mode, as published, and always says "out of N at home" or "at the centre".
 - **Families never see marking detail (4A plan lines 50 to 54).** No marker name or id and no `lead_note`, `sent_back_note`, review note or audit reason. Another family's booking or child returns "not found", the same as an invented id.
 - **The usual pattern for new tables:** row-level security on and readable by admins only. Families, teachers and tutors read through new definer functions built like `my_results` (`20261126000004_results_family.sql`). Every write goes through a definer function with an audit row, and a reason where an admin overrides. Family lists are capped (4A uses 500).
 - **Teachers and tutors never see money or student photos** (questionnaire answers 145 and 146).
@@ -102,7 +102,7 @@ Families sit several mocks a year. Today each published result stands alone: a f
 - **Each point:** the exam's date, its paper name, home or centre, the percentage, and the grade if the published result has one. If the exam had no grade boundaries, the point is marked "different paper".
 - **The chart** draws percentage on its upright scale (the one measure every point has) and labels each point with its grade. Under it, one line explains: "Papers differ in difficulty. Grades allow for that; percentages do not." The summary uses grades where there are any, for example "Grade 5 → 6 → 6".
 - **Raw marks** (for example 54 out of 80) are compared only between sittings of the same paper: same subject, level, paper name (ignoring case and spaces at the ends) and maximum mark.
-- **Comparisons with others,** per point, as in the constraints above: the average and middle half for the same sitting mode, from the figures already published for that exam, or "Too few candidates to compare."
+- **Comparisons with others,** per point, as in the constraints above: the exam's average and middle half exactly as published (the same figures as its 4A result page), or "Too few candidates to compare." No new figures are worked out, so the progress page and the result page always agree. (Designer's call after the review: 4A publishes no figures per sitting mode, and adding them would change 4A's published results.)
 - **Rank,** per point, exactly as published, with "out of N at home" or "at the centre".
 - **The forecast:**
   - shown once a line has at least 3 points with grades, all graded on the same set of grade names (for example all 9 to 1);
@@ -123,7 +123,7 @@ Families sit several mocks a year. Today each published result stands alone: a f
   - An admin can hide a note with a reason, recorded in the audit log.
 - **Where families see it.** On the dashboard ("New note", for 14 days after it was written), on the subject's progress page, on the result it is about, and in the progress report.
 - **The email.** When a note is written, the student and their linked parents get an email: "You have a new note from {name}, {subject} teacher", with a link and without the note itself. With email off (as on staging today), nothing is sent and the note still shows.
-- **Never a note from a marker.** Markers stay anonymous to families.
+- **Markers stay anonymous to families.** Correctors (the marker-only role) cannot write notes. A teacher can write notes on their subjects whether or not they also marked; nothing in a note, or anywhere a family can see, says who marked a script. A note is about the child, not a record of the marking. (Designer's call after the review: in a small centre most teachers also mark, so barring markers would bar most teachers.)
 
 ### 5. What teachers and tutors see
 
@@ -155,12 +155,13 @@ The parent dashboard replaces the parent home's body (`/parent`, today `FamilyHo
 ### 7. The progress report (PDF)
 
 - **Made in the browser** with `pdf-lib`, like the 4A statement, from the same data as the pages.
-- **Contents:** a summary page (the child, the date range, each subject and level with its latest grade, trend and forecast), then a page per line (the chart, the points, topic strengths, the latest "Topics to revise", notes).
+- **It covers everything:** all of the child's published results to date. There is one report per child, not one per series. (Designer's call after the review: it needs no way to choose a series or range, and a parent always gets the full picture.)
+- **Contents:** a summary page (the child, the date range covered, each subject and level with its latest grade, trend and forecast, and the results from the most recently finished series marked as new), then a page per line (the chart, the points, topic strengths, the latest "Topics to revise", notes).
 - **Naming the child:** as the 4A statement does today (first name and index number) until the owner answers 4A's question 11 (full name on the statement); then the same answer applies here.
 - **Who:** the student and their linked parents, at any time.
 - **"Your progress report is ready."**
   - When an admin marks a series finished, they can press "Tell parents".
-  - Parents of every child with a published result in that series then get an email linking to the dashboard.
+  - Parents of every child with a published result in that series then get an email saying the progress report now includes that series, linking to the dashboard.
   - Before confirming, the admin sees how many will be emailed. The action is recorded.
 
 ### 8. Reading the data
@@ -184,6 +185,16 @@ The parent dashboard replaces the parent home's body (`/parent`, today `FamilyHo
   - a withdrawn result leaves the line;
   - page widths 390, 820 and 1440, with no sideways scroll.
 - **Test data with history.** The local and staging test data have all their exams on one date (25 November 2026), so they cannot show a line. The builder adds test data with several exams per subject and level across dates, for the local tests only.
+
+## When it ships
+
+Not for the 1 December 2026 opening: Phases 1A to 4A are not yet merged or deployed, and this part depends on them. Plan it as small releases in this order, each usable on its own:
+
+1. Level and series on exams, and topics on questions (staff only).
+2. The family progress pages and the parent dashboard, with "Topics to revise" and the forecast.
+3. Notes from teachers and tutors, with their email.
+4. What teachers and tutors see.
+5. The progress report PDF and the "report is ready" email.
 
 ## Still open with the owner (not decided here)
 
