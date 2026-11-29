@@ -72,10 +72,16 @@ export async function proxy(request: NextRequest) {
   const home = homeFor(role, status, "web-staff");
 
   // Each account holds exactly one valid /account page (its status page); everything else goes there.
-  // The extra pages: active students and parents also reach My bookings and their results (the pages re-check the
+  // The extra pages: active students and parents also reach My bookings, their results and their progress (the pages re-check the
   // account themselves).
   const family = status === "active" && (role === "student" || role === "parent");
-  const familyPage = family && (pathname === "/account/bookings" || pathname === "/account/results" || pathname.startsWith("/account/results/"));
+  const familyPage =
+    family &&
+    (pathname === "/account/bookings" ||
+      pathname === "/account/results" ||
+      pathname.startsWith("/account/results/") ||
+      pathname === "/account/progress" ||
+      pathname.startsWith("/account/progress/"));
   if (area === "/account") return pathname === home || familyPage ? response : redirectTo(home);
 
   const allowed = AREAS[area].includes(role) && status !== "suspended";

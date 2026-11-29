@@ -2,10 +2,13 @@ import Link from "next/link";
 import { DeleteAccountButton } from "@/components/AccountActions";
 import { Badge, Card } from "@/components/AppShell";
 import { STATUS_LABEL, STATUS_TONE } from "@/components/bookings/status";
+import { ChildSwitch } from "@/components/progress/ChildSwitch";
+import { ProgressCards } from "@/components/progress/ProgressCards";
 import { FamilyResults } from "@/components/results/FamilyResults";
 import { SITTING_MODE_LABEL } from "@/lib/exam-form";
 import { familyHome, type FamilyBookingRow, type HomeExam } from "@/lib/family-home";
 import { formatLondon } from "@/lib/money";
+import { parseChildren, parseProgress } from "@/lib/progress-data";
 import { parseMyResults } from "@/lib/results-family";
 import { requireStaff } from "@/lib/staff-gate";
 import { createClient } from "@/lib/supabase/server";
@@ -32,16 +35,34 @@ function ExamList({ exams, empty, testId }: { exams: HomeExam[]; empty: string; 
   );
 }
 
-/** The home of a signed-in student or parent: their next exams, past exams, and the way to book. */
-export async function FamilyHomeBody({ role }: { role: "student" | "parent" }) {
+/** The child the parent chose in `?child=`: that one when it is one of theirs, else the first (never an error page). */
+function chosenChild<T extends { studentId: string }>(children: T[], wanted: string | string[] | undefined): T | undefined {
+  const id = Array.isArray(wanted) ? wanted[0] : wanted;
+  return children.find((c) => c.studentId === id) ?? children[0];
+}
+
+/**
+ * The home of a signed-in student or parent: their next exams, past exams, progress, latest results, and the way to book.
+ * A parent sees one child at a time (the switch, `?child=`); a student sees themself.
+ */
+export async function FamilyHomeBody({ role, searchParams }: { role: "student" | "parent"; searchParams?: Promise<{ child?: string | string[] }> }) {
   const me = await requireStaff([role]);
+  const wanted = (await searchParams)?.child;
   const supabase = await createClient();
   // Row level security limits this to the student's own bookings, or a parent's linked children.
   const { data, error } = await supabase
     .from("bookings")
     .select("id, status, student_id, sitting, exam:exams(title, starts_at)")
     .order("created_at", { ascending: false });
-  const rows = ((data ?? []) as unknown as Row[]).map((r) => ({ ...r, exam: Array.isArray(r.exam) ? (r.exam[0] ?? null) : r.exam }));
+  const allRows = ((data ?? []) as unknown as Row[]).map((r) => ({ ...r, exam: Array.isArray(r.exam) ? (r.exam[0] ?? null) : r.exam }));
+
+  // The children (a student gets themself), and the one chosen. If they cannot be read the home still shows, unfiltered.
+  const { data: childrenData, error: childrenError } = await supabase.rpc("my_children");
+  const children = childrenError ? null : parseChildren(childrenData);
+  const child = children ? chosenChild(children, wanted) : undefined;
+  // A parent sees one child's bookings and results at a time.
+  const rows = role === "parent" && child ? allRows.filter((r) => r.student_id === child.studentId) : allRows;
+  const bookingIds = new Set(rows.map((r) => r.id));
 
   // A parent sees each child's first name. If the names cannot be read, the rows say "your child" and the exams still show.
   let firstNames: Map<string, string> | undefined;
@@ -56,7 +77,12 @@ export async function FamilyHomeBody({ role }: { role: "student" | "parent" }) {
 
   // The latest three results (the database lists them newest first), and a student's own index number for the card.
   const { data: resultsData, error: resultsError } = await supabase.rpc("my_results");
-  const results = resultsError ? null : parseMyResults(resultsData);
+  const parsedResults = resultsError ? null : parseMyResults(resultsData);
+  const results = parsedResults && role === "parent" && child ? { ...parsedResults, results: parsedResults.results.filter((r) => bookingIds.has(r.bookingId)) } : parsedResults;
+
+  // The chosen child's published progress.
+  const progressAnswer = child ? await supabase.rpc("my_progress", { p_student: child.studentId }) : null;
+  const progress = progressAnswer && !progressAnswer.error ? parseProgress(progressAnswer.data) : null;
   let indexNumber: string | null = null;
   if (role === "student") {
     const { data: details } = await supabase.from("student_details").select("index_number").eq("profile_id", me.id).maybeSingle();
@@ -66,6 +92,9 @@ export async function FamilyHomeBody({ role }: { role: "student" | "parent" }) {
   const { upcoming, past } = familyHome(rows, new Date(), firstNames);
   return (
     <div className="space-y-6">
+      {/* ChildSwitch takes the list as `children`, its name in the Task 6 interface. */}
+      {/* eslint-disable-next-line react/no-children-prop */}
+      {role === "parent" && children && child && <ChildSwitch children={children} current={child.studentId} />}
       {indexNumber && (
         <Card title="Your account">
           <dl className="text-sm">
@@ -89,6 +118,15 @@ export async function FamilyHomeBody({ role }: { role: "student" | "parent" }) {
             <ExamList exams={past} empty="No past exams yet." testId="home-past" />
           </Card>
         </>
+      )}
+      {child && (progress === null || !progress.ok || progress.data.points.length > 0) && (
+        <Card title="Your progress">
+          {progress?.ok ? (
+            <ProgressCards data={progress.data} hrefBase="/account/progress" />
+          ) : (
+            <p role="alert" className="text-sm text-red-700">Your progress could not be loaded. Please try again.</p>
+          )}
+        </Card>
       )}
       <Card title="Your latest results">
         {results ? (
