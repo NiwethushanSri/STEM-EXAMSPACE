@@ -1,4 +1,6 @@
-export type EmailTemplate = "approved" | "rejected" | "invite" | "child_confirm" | "confirm_signup" | "paper_released" | "paper_corrected";
+export type EmailTemplate = "approved" | "rejected" | "invite" | "child_confirm" | "confirm_signup" | "paper_released" | "paper_corrected"
+  | "script_receipt" | "script_attention" | "script_rejected" | "script_staff_alert" | "script_marking_alert"
+  | "script_marker_paused" | "results_published" | "remark_done";
 
 /** Templates that carry a one-time sign-in link. */
 const LINK_TEMPLATES: readonly EmailTemplate[] = ["invite", "child_confirm", "confirm_signup"];
@@ -11,6 +13,14 @@ const SUBJECTS: Record<EmailTemplate, string> = {
   confirm_signup: "Confirm your Stem Examspace registration",
   paper_released: "Your paper is ready to download",
   paper_corrected: "A corrected paper is available",
+  script_receipt: "We have received your answers",
+  script_attention: "Your answers need a little attention",
+  script_rejected: "Your answers could not be accepted",
+  script_staff_alert: "A script needs staff attention",
+  script_marking_alert: "A script being marked needs attention",
+  script_marker_paused: "A marker has been paused",
+  results_published: "Results are ready",
+  remark_done: "Re-mark finished",
 };
 
 /** One line, no markup characters that could break a header. */
@@ -35,6 +45,179 @@ function expiryNote(extra = ""): string {
   const site = (Deno.env.get("SITE_URL") ?? "").replace(/\/+$/, "");
   const where = site ? `${site}/reset-password` : "the sign-in page";
   return `<p>This link works for 1 hour. After that, use Forgot password at ${esc(where)} with this email address${extra}.</p>`;
+}
+
+export interface Mail {
+  subject: string;
+  html: string;
+}
+
+/** What a staff alert says about each kind of exception (never a candidate's name). */
+const ALERT_KINDS: Record<string, string> = {
+  late: "Handed in late",
+  processing_failed: "Processing failed",
+  uncoded_family_page: "A page without a code in a family upload",
+  not_expected: "A script that was not expected",
+  other_exam: "A page from another exam",
+  needs_attention: "A home script needs attention",
+};
+
+/** One sentence saying how many problems a staff alert is about (the database counts them per file and kind). */
+export function staffAlertLine(kind: string, count: number): string {
+  const n = Number.isInteger(count) && count > 0 ? count : 1;
+  const one = n === 1;
+  switch (kind) {
+    case "not_expected":
+      return one ? "1 page of one file was not expected for this exam." : `${n} pages of one file were not expected for this exam.`;
+    case "other_exam":
+      return one ? "1 page of one file belongs to another exam." : `${n} pages of one file belong to another exam.`;
+    case "uncoded_family_page":
+      return one ? "1 page without a code is in a family's hand-in." : `${n} pages without a code are in a family's hand-in.`;
+    case "processing_failed":
+      return "A file could not be processed.";
+    case "late":
+      return one ? "1 script was handed in late." : `${n} scripts were handed in late.`;
+    case "needs_attention":
+      return one ? "1 home script needs attention." : `${n} home scripts need attention.`;
+    default:
+      return "A script needs staff attention.";
+  }
+}
+
+/** The one sentence of a marking alert, by its kind and how many scripts its email is about (migration 008 groups
+ * them per exam and kind). Never a candidate's or a marker's name. */
+export function markingAlertLine(kind: string, count = 1): string {
+  const n = Number.isInteger(count) && count > 1 ? count : 1;
+  const one = n === 1;
+  switch (kind) {
+    case "picture_changed":
+      return one
+        ? "A page picture of this script changed during marking. The script is on hold until you release it."
+        : `Page pictures of ${n} scripts changed during marking. The scripts are on hold until you release them.`;
+    case "picture_missing":
+      return one
+        ? "A page of this script lost its marking picture during marking. The script is on hold until it is handed back."
+        : `Pages of ${n} scripts lost their marking pictures during marking. The scripts are on hold until they are handed back.`;
+    case "name_visible":
+      return one
+        ? "A marker reported a visible name. Staff must hide it and hand the script back."
+        : `Markers reported a visible name on ${n} scripts. Staff must hide the names and hand the scripts back.`;
+    case "pages_set_aside":
+      return one
+        ? "Scanned pages arrived for a script that is being marked. They were set aside."
+        : `Scanned pages arrived for ${n} scripts that are being marked. They were set aside.`;
+    case "pages_changed":
+      return one
+        ? "The pages of a script changed while it was with staff. Its marker has been asked to check their marks."
+        : `The pages of ${n} scripts changed while they were with staff. Their markers have been asked to check their marks.`;
+    default:
+      return one ? "A script being marked needs attention." : `${n} scripts being marked need attention.`;
+  }
+}
+
+/** To the subject's lead marker and the owner and admin accounts. The exam, the kind's sentence and (when the email is
+ * about one script) the script number only: no candidate name, no marker name. */
+export function markingAlertEmail(data: Record<string, string>): Mail {
+  const count = Number.parseInt(data.count ?? "1", 10);
+  const number = plain(data.script_number);
+  return {
+    subject: `${SUBJECTS.script_marking_alert}: ${plain(data.exam) || "exam"}`,
+    html: `<p>${esc(markingAlertLine(data.kind ?? "", count))}</p><ul><li>Exam: ${esc(plain(data.exam) || "unknown")}</li>${
+      count > 1 ? "" : `<li>Script: ${number ? esc(number) : "unknown"}</li>`
+    }</ul><p>Sign in to Stem Examspace to see the marking alerts.</p>`,
+  };
+}
+
+/** The one sentence of a paused marker's email (3B migration 006: three seeded scripts outside tolerance in a row). */
+export const MARKER_PAUSED_LINE =
+  "A marker on this exam has been paused after three seeded scripts outside tolerance. Their submitted scripts wait for the lead marker's review.";
+
+/** To the subject's lead marker and the owner and admin accounts. The exam and the sentence only: no marker name, no
+ * candidate name, no script. */
+export function markerPausedEmail(data: Record<string, string>): Mail {
+  const exam = plain(data.exam);
+  return {
+    subject: `${SUBJECTS.script_marker_paused}: ${exam || "exam"}`,
+    html: `<p>${esc(MARKER_PAUSED_LINE)}</p><ul><li>Exam: ${esc(exam || "unknown")}</li></ul><p>Sign in to Stem Examspace to review their scripts.</p>`,
+  };
+}
+
+/** 4A: an exam's results are published (the first time only), to the student and the parents linked to them. The
+ * exam's title and a link to the results page only: never a mark, grade, rank or name. */
+export function resultsPublishedEmail(data: Record<string, string>): Mail {
+  const exam = plain(data.exam_title) || "your exam";
+  const site = (Deno.env.get("SITE_URL") ?? "").replace(/\/+$/, "");
+  const link = site ? `${site}/account/results` : "";
+  return {
+    subject: `${SUBJECTS.results_published}: ${exam}`,
+    html: `<p>Results for ${esc(exam)} are ready. Sign in to see them.</p>${
+      link ? `<p><a href="${esc(link)}">${esc(link)}</a></p>` : ""
+    }`,
+  };
+}
+
+/** 4A: a re-mark is finished and its result published, to the student and the parents linked to them. The exam's title
+ * and a link to the results page only: never a mark, a total, whether it changed, a grade, a rank or a name. */
+export function remarkDoneEmail(data: Record<string, string>): Mail {
+  const exam = plain(data.exam_title) || "your exam";
+  const site = (Deno.env.get("SITE_URL") ?? "").replace(/\/+$/, "");
+  const link = site ? `${site}/account/results` : "";
+  return {
+    subject: `${SUBJECTS.remark_done}: ${exam}`,
+    html: `<p>The re-mark of ${esc(exam)} is finished. Sign in to see the result.</p>${
+      link ? `<p><a href="${esc(link)}">${esc(link)}</a></p>` : ""
+    }`,
+  };
+}
+
+/** "We have received your answers": to the student and linked parents when a home submission is received. */
+export function scriptReceiptEmail(data: Record<string, string>): Mail {
+  const row = (label: string, v: string | undefined) => (plain(v) ? `<li>${label}: ${esc(plain(v))}</li>` : "");
+  return {
+    subject: SUBJECTS.script_receipt,
+    html: `<p>Hi ${esc(data.name ?? "there")},</p><h2>We have received your answers</h2><ul>${
+      row("Exam", data.exam)
+    }${row("Script number", data.script_number)}${row("Submission", data.seq)}${row("Received", data.time)}${
+      row("Pages", data.page_count)
+    }${
+      row("Page list", data.pages)
+    }</ul><p>Keep this email as your receipt. If anything is missing, sign in to Stem Examspace to see what to do.</p>`,
+  };
+}
+
+/** Some pages need retaking or placing. */
+export function scriptAttentionEmail(data: Record<string, string>): Mail {
+  const exam = esc(plain(data.exam) || "your exam");
+  const number = plain(data.script_number);
+  return {
+    subject: SUBJECTS.script_attention,
+    html: `<p>Hi ${esc(data.name ?? "there")},</p><p>We checked the pages you handed in for ${exam}${
+      number ? ` (script ${esc(number)})` : ""
+    } and some need your attention, for example a page to retake or to put in place. Sign in to Stem Examspace and open your booking to see which.</p>`,
+  };
+}
+
+/** The submission was not accepted. */
+export function scriptRejectedEmail(data: Record<string, string>): Mail {
+  const exam = esc(plain(data.exam) || "your exam");
+  return {
+    subject: SUBJECTS.script_rejected,
+    html: `<p>Hi ${esc(data.name ?? "there")},</p><p>The pages you handed in for ${exam} could not be accepted. Sign in to Stem Examspace to see why, or contact us if you think this is a mistake.</p>`,
+  };
+}
+
+/** To owner and admin accounts. Exam, kind and script number only: no candidate name. */
+export function scriptStaffAlertEmail(data: Record<string, string>): Mail {
+  const kind = esc(ALERT_KINDS[data.kind ?? ""] ?? "Needs attention");
+  const count = Number.parseInt(data.count ?? "1", 10);
+  // One email may be about many pages or scripts: a script number is only named when it is about one.
+  const number = count > 1 ? "" : plain(data.script_number);
+  return {
+    subject: `${SUBJECTS.script_staff_alert}: ${plain(data.exam) || "exam"}`,
+    html: `<p>${esc(staffAlertLine(data.kind ?? "", count))}</p><ul><li>Exam: ${esc(plain(data.exam) || "unknown")}</li><li>Kind: ${kind}</li>${
+      count > 1 ? "" : `<li>Script: ${number ? esc(number) : "none yet"}</li>`
+    }</ul><p>Sign in to Stem Examspace and open the exceptions list.</p>`,
+  };
 }
 
 function render(template: EmailTemplate, data: Record<string, string>): { subject: string; html: string } {
@@ -82,6 +265,22 @@ function render(template: EmailTemplate, data: Record<string, string>): { subjec
       html = `<p>Hi ${name},</p><p>The ${exam} has been corrected. Please download it again and use the new copy. Sign in to Stem Examspace and open your booking.</p>`;
       break;
     }
+    case "script_receipt":
+      return scriptReceiptEmail(data);
+    case "script_attention":
+      return scriptAttentionEmail(data);
+    case "script_rejected":
+      return scriptRejectedEmail(data);
+    case "script_staff_alert":
+      return scriptStaffAlertEmail(data);
+    case "script_marking_alert":
+      return markingAlertEmail(data);
+    case "script_marker_paused":
+      return markerPausedEmail(data);
+    case "results_published":
+      return resultsPublishedEmail(data);
+    case "remark_done":
+      return remarkDoneEmail(data);
   }
   const exam = plain(data.exam);
   let subject = SUBJECTS[template];

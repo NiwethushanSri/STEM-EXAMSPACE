@@ -117,7 +117,7 @@ port = 54324
 [storage]
 enabled = true
 # The maximum file size allowed (e.g. "5MB", "500KB").
-file_size_limit = "50MiB"
+file_size_limit = "1GiB"
 
 # Uncomment to configure local storage buckets
 # [storage.buckets.images]
@@ -433,5 +433,16 @@ verify_jwt = true
 [functions.paper-copy]
 verify_jwt = true
 
+# Marking picture links: signed for the caller's own token, after the database's check.
+[functions.marking-pictures]
+verify_jwt = true
+
+# A family's script picture links (results): signed for the caller's own token, after the database's check.
+[functions.result-pictures]
+verify_jwt = true
+
 [functions.paper-release-notify]
+verify_jwt = false
+
+[functions.script-notify]
 verify_jwt = false

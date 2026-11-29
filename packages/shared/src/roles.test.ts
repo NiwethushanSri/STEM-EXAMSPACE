@@ -12,13 +12,13 @@ const mobileLearner: Record<AccountStatus, string> = {
   active: "/home",
   suspended: "/status/suspended",
 };
-const webLearner: Record<AccountStatus, string> = {
+const webLearner = (role: AppRole): Record<AccountStatus, string> => ({
   unconfirmed: "/account/unconfirmed",
   pending: "/account/pending",
   profile_incomplete: "/account/profile/complete",
-  active: "/account/home",
+  active: role === "student" ? "/student" : "/parent",
   suspended: "/account/suspended",
-};
+});
 const webStaffHome: Record<string, string> = {
   owner: "/owner",
   admin: "/admin",
@@ -31,7 +31,7 @@ function expected(role: AppRole, status: AccountStatus, platform: "web-staff" | 
   const isStaff = staff.includes(role);
   if (platform === "mobile") return isStaff ? "/use-desktop" : mobileLearner[status];
   if (isStaff) return status === "suspended" ? "/account/suspended" : webStaffHome[role];
-  return webLearner[status];
+  return webLearner(role)[status];
 }
 
 describe("homeFor", () => {
@@ -45,6 +45,8 @@ describe("homeFor", () => {
   it("spot checks", () => {
     expect(homeFor("owner", "active", "web-staff")).toBe("/owner");
     expect(homeFor("parent", "active", "mobile")).toBe("/home");
+    expect(homeFor("student", "active", "web-staff")).toBe("/student");
+    expect(homeFor("parent", "active", "web-staff")).toBe("/parent");
     expect(homeFor("parent", "suspended", "mobile")).toBe("/status/suspended");
     expect(homeFor("parent", "suspended", "web-staff")).toBe("/account/suspended");
     expect(homeFor("teacher", "active", "mobile")).toBe("/use-desktop");

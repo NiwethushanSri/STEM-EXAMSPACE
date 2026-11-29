@@ -7,13 +7,13 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 /** The signed-in user, provided once per staff area by its server layout (which has already checked the role). */
-export type ShellUser = { name: string; roleLabel: string };
+export type ShellUser = { name: string; roleLabel: string; /** 3B: the marker leads a subject (their menu shows Review). */ lead?: boolean };
 const ShellUserContext = createContext<ShellUser | null>(null);
 export function ShellUserProvider({ user, children }: { user: ShellUser; children: ReactNode }) {
   return <ShellUserContext.Provider value={user}>{children}</ShellUserContext.Provider>;
 }
 
-const LIVE_ADMIN = ["/admin/attendance", "/admin/accounts", "/admin/exams", "/admin/venues", "/admin/bookings", "/admin/finance"];
+const LIVE_ADMIN = ["/admin/attendance", "/admin/accounts", "/admin/exams", "/admin/venues", "/admin/bookings", "/admin/finance", "/admin/scripts", "/admin/marking"];
 
 /** Admin pages that still show sample data until their part of the build. */
 function isPreviewPath(pathname: string) {
@@ -46,32 +46,19 @@ const roleNav: Record<string, { name: string; items: NavItem[] }> = {
   student: {
     name: "Student",
     items: [
-      { href: "/student", label: "Dashboard" },
-      { href: "/student/results", label: "Results" },
-      { href: "/student/analysis", label: "Analysis & forecast" },
-      { href: "/student/report", label: "Progress report" },
-      { href: "/student/papers", label: "My papers" },
-      { href: "/student/timetable", label: "Timetable" },
-      { href: "/student/notices", label: "Notices" },
+      { href: "/student", label: "Home" },
+      { href: "/account/bookings", label: "My bookings" },
+      { href: "/account/results", label: "Results" },
+      { href: "/exams", label: "Book an exam" },
     ],
   },
   parent: {
     name: "Parent",
     items: [
-      { href: "/parent", label: "Dashboard" },
-      { href: "/parent/results", label: "Child's results" },
-      { href: "/parent/report", label: "Progress report" },
-      { href: "/parent/attendance", label: "Attendance" },
-      { href: "/parent/notices", label: "Special notices" },
-    ],
-  },
-  examiner: {
-    name: "Examiner",
-    items: [
-      { href: "/examiner", label: "Worklist" },
-      { href: "/examiner/papers", label: "Student papers" },
-      { href: "/examiner/marking", label: "Marking" },
-      { href: "/examiner/standardisation", label: "Standardisation" },
+      { href: "/parent", label: "Home" },
+      { href: "/account/bookings", label: "My bookings" },
+      { href: "/account/results", label: "Results" },
+      { href: "/exams", label: "Book an exam" },
     ],
   },
   owner: {
@@ -85,6 +72,11 @@ const roleNav: Record<string, { name: string; items: NavItem[] }> = {
       { href: "/admin/bookings", label: "Bookings & payments" },
       { href: "/admin/attendance", label: "Attendance" },
       { href: "/admin/finance", label: "Finance" },
+      { href: "/admin/scripts", label: "Scripts" },
+      { href: "/admin/scripts/exceptions", label: "Script exceptions" },
+      { href: "/admin/marking", label: "Marking" },
+      { href: "/admin/marking/markers", label: "Markers" },
+      { href: "/admin/marking/payments", label: "Marker payments" },
     ],
   },
   teacher: {
@@ -93,10 +85,17 @@ const roleNav: Record<string, { name: string; items: NavItem[] }> = {
       { href: "/teacher", label: "Home" },
       { href: "/teacher/exams", label: "Exams" },
       { href: "/teacher/attendance", label: "Attendance" },
+      { href: "/marking", label: "Marking" },
     ],
   },
   tutor: { name: "Tutor", items: [{ href: "/tutor", label: "Home" }] },
-  corrector: { name: "Exam corrector", items: [{ href: "/corrector", label: "Home" }] },
+  corrector: {
+    name: "Exam corrector",
+    items: [
+      { href: "/corrector", label: "Home" },
+      { href: "/marking", label: "Marking" },
+    ],
+  },
   admin: {
     name: "Admin",
     items: [
@@ -104,31 +103,49 @@ const roleNav: Record<string, { name: string; items: NavItem[] }> = {
       { href: "/admin/accounts", label: "Accounts" },
       { href: "/admin/exams", label: "Exams" },
       { href: "/admin/venues", label: "Venues" },
-      { href: "/admin/results", label: "Results sheets" },
+      { href: "/admin/results", label: "Results" },
       { href: "/admin/bookings", label: "Bookings & payments" },
       { href: "/admin/finance", label: "Finance" },
       { href: "/admin/papers", label: "Paper allocation" },
       { href: "/admin/papers/upload", label: "Upload papers" },
       { href: "/admin/attendance", label: "Attendance" },
-      { href: "/admin/marking", label: "Marking progress" },
+      { href: "/admin/scripts", label: "Scripts" },
+      { href: "/admin/scripts/exceptions", label: "Script exceptions" },
+      { href: "/admin/marking", label: "Marking" },
+      { href: "/admin/marking/markers", label: "Markers" },
+      { href: "/admin/marking/payments", label: "Marker payments" },
       { href: "/admin/notices", label: "Notices" },
       { href: "/admin/audit", label: "Audit log" },
     ],
   },
 };
 
+/** 3B: the lead marker's review, under Marking in the menu of a role that marks. */
+const REVIEW_ITEM: NavItem = { href: "/marking/review", label: "Review" };
+
+/** The role's menu; for a lead marker (`lead`, which the page learns from the database), Review just under Marking. */
+function navItems(role: keyof typeof roleNav, lead: boolean): (NavItem & { sub?: boolean })[] {
+  const items = roleNav[role].items;
+  if (!lead) return items;
+  return items.flatMap((item) => (item.href === "/marking" ? [item, { ...REVIEW_ITEM, sub: true }] : [item]));
+}
+
 export function AppShell({
   role,
   title,
+  lead = false,
   children,
 }: {
   role: keyof typeof roleNav;
   title: string;
+  /** The signed-in marker leads a subject: their menu shows Review under Marking (also when the area's layout says so). */
+  lead?: boolean;
   children: ReactNode;
 }) {
   const pathname = usePathname();
   const section = roleNav[role];
   const user = useContext(ShellUserContext);
+  const items = navItems(role, lead || user?.lead === true);
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
@@ -140,13 +157,13 @@ export function AppShell({
           {section.name}
         </p>
         <nav className="flex flex-col gap-1 px-3">
-          {section.items.map((item) => {
+          {items.map((item) => {
             const active = pathname === item.href;
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`rounded px-3 py-2 text-sm transition ${
+                className={`rounded px-3 py-2 text-sm transition ${item.sub ? "ml-4" : ""} ${
                   active ? "bg-white text-blue-700 font-medium" : "hover:bg-blue-600"
                 }`}
               >
@@ -181,7 +198,7 @@ export function AppShell({
           </div>
           {/* Phone navigation: the sidebar is hidden below md */}
           <nav className="mt-3 flex gap-2 overflow-x-auto md:hidden">
-            {section.items.map((item) => (
+            {items.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}

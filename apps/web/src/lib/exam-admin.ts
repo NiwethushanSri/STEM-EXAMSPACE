@@ -4,6 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/staff-gate";
 import { isUuid } from "@/lib/uuid";
 import { centresOf } from "@/lib/exams-staff";
+import { parseScanStatus, type ScanBatchStatus } from "@/lib/scan-batch";
+import { homeWindowEnds, parseChecksView, parseMarkingView, type ChecksView, type MarkingGroup, type MarkingView } from "@/lib/exam-marking";
+import { parseRates, type RatesView } from "@/lib/marker-pay";
 
 type Embedded<T> = T | T[] | null;
 const one = <T,>(v: Embedded<T>): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
@@ -20,6 +23,14 @@ export type PaperVersion = {
   uploadedAt: string;
   replaceReason: string | null;
   current: boolean;
+  /** When an admin last saved the page roles (null: not reviewed yet; always null for an insert). */
+  pagesReviewedAt: string | null;
+};
+
+export type PageRole = "answer" | "cover" | "blank" | "information";
+export type PaperLayout = {
+  pages: { page: number; role: PageRole }[];
+  areas: { id: string; page: number; x: number; y: number; w: number; h: number }[];
 };
 
 export type PackCandidate = { bookingId: string; indexNumber: string; name: string };
@@ -42,6 +53,8 @@ export type ExamAdminView = {
   };
   releaseAt: string;
   papers: PaperVersion[];
+  /** Page roles and hidden areas of the current paper (null when there is none). */
+  layout: PaperLayout | null;
   /** Any copy of any version exists: the exam code is locked. */
   hasCopies: boolean;
   /** Any copy of the current paper exists: replacing it needs a reason. */
@@ -64,6 +77,7 @@ type PaperQueryRow = {
   uploaded_at: string;
   replace_reason: string | null;
   superseded_at: string | null;
+  pages_reviewed_at: string | null;
   uploader: Embedded<{ first_name: string; last_name: string }>;
 };
 
@@ -103,7 +117,7 @@ export async function loadExamAdmin(examId: string): Promise<ExamAdminView> {
   const [papersRes, releaseRes, bookings, downloadsRes] = await Promise.all([
     supabase
       .from("exam_papers")
-      .select("id, kind, title, version, page_count, byte_size, uploaded_at, replace_reason, superseded_at, uploader:profiles!exam_papers_uploaded_by_fkey(first_name, last_name)")
+      .select("id, kind, title, version, page_count, byte_size, uploaded_at, replace_reason, superseded_at, pages_reviewed_at, uploader:profiles!exam_papers_uploaded_by_fkey(first_name, last_name)")
       .eq("exam_id", examId)
       .order("kind", { ascending: true })
       .order("version", { ascending: false }),
@@ -132,7 +146,17 @@ export async function loadExamAdmin(examId: string): Promise<ExamAdminView> {
     uploadedAt: p.uploaded_at,
     replaceReason: p.replace_reason,
     current: p.superseded_at === null,
+    pagesReviewedAt: p.pages_reviewed_at,
   }));
+
+  let layout: PaperLayout | null = null;
+  const currentPaper = papers.find((p) => p.kind === "paper" && p.current);
+  if (currentPaper) {
+    const { data: lay, error: layErr } = await supabase.rpc("paper_page_layout", { p_paper: currentPaper.id });
+    const l = lay as { ok?: boolean; pages?: PaperLayout["pages"]; areas?: PaperLayout["areas"] } | null;
+    if (layErr || !l || l.ok !== true) throw new Error("page roles could not be loaded");
+    layout = { pages: l.pages ?? [], areas: l.areas ?? [] };
+  }
 
   const paperIds = papers.map((p) => p.id);
   let hasCopies = false;
@@ -211,12 +235,75 @@ export async function loadExamAdmin(examId: string): Promise<ExamAdminView> {
     },
     releaseAt: (releaseRes.data as string | null) ?? e.starts_at,
     papers,
+    layout,
     hasCopies,
     currentHasCopies,
     centres,
     downloads,
     downloadsCapped: rawLog.length > LOG_CAP,
   };
+}
+
+export type ExamMarkingData = {
+  /** Null when marking_exam_get gave no answer. */
+  view: MarkingView | null;
+  /** The checks on the marking; null when marking_checks_get gave no answer. */
+  checks: ChecksView | null;
+  /** 3B Task 12: the exam's marker pay rates; null when marker_rates_get gave no answer. */
+  rates: RatesView | null;
+  groups: MarkingGroup[];
+  /** When the exam finishes, and when its home scripts may be handed out (the finish + 24 hours). */
+  finishesAt: string;
+  homeUntil: string;
+};
+
+/** The exam's marking settings and what opening waits for (marking_exam_get), the checks on its marking
+ * (marking_checks_get), its marker pay rates (marker_rates_get), and its question groups with their questions. Staff
+ * admins only. */
+export async function loadExamMarking(examId: string): Promise<ExamMarkingData> {
+  await requireStaff(["admin", "owner"]);
+  if (!isUuid(examId)) notFound();
+  const supabase = await createClient();
+  const [getRes, checksRes, ratesRes, examRes, groupsRes, questionsRes] = await Promise.all([
+    supabase.rpc("marking_exam_get", { p_exam: examId }),
+    supabase.rpc("marking_checks_get", { p_exam: examId }),
+    supabase.rpc("marker_rates_get", { p_exam: examId }),
+    supabase.from("exams").select("starts_at, duration_minutes").eq("id", examId).maybeSingle(),
+    supabase.from("question_groups").select("id, label").eq("exam_id", examId).order("position"),
+    supabase.from("exam_questions").select("label, group_id").eq("exam_id", examId).is("parent_id", null).order("position"),
+  ]);
+  if (examRes.error || groupsRes.error || questionsRes.error) throw new Error("marking settings could not be loaded");
+  if (!examRes.data) notFound();
+  const { starts_at, duration_minutes } = examRes.data;
+  const questions = questionsRes.data ?? [];
+  return {
+    view: getRes.error ? null : parseMarkingView(getRes.data),
+    checks: checksRes.error ? null : parseChecksView(checksRes.data),
+    rates: ratesRes.error ? null : parseRates(ratesRes.data),
+    groups: (groupsRes.data ?? []).map((g) => ({ id: g.id, label: g.label, questions: questions.filter((q) => q.group_id === g.id).map((q) => q.label) })),
+    finishesAt: new Date(Date.parse(starts_at) + duration_minutes * 60000).toISOString(),
+    homeUntil: homeWindowEnds(starts_at, duration_minutes),
+  };
+}
+
+const SCAN_BATCH_CAP = 200;
+
+/** The exam's scan batches with their status, oldest first. Staff admins only (scan_batches is readable by them
+ * alone, and scan_batch_status checks again). */
+export async function loadScanBatches(examId: string): Promise<ScanBatchStatus[]> {
+  await requireStaff(["admin", "owner"]);
+  if (!isUuid(examId)) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("scan_batches")
+    .select("id")
+    .eq("exam_id", examId)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })
+    .limit(SCAN_BATCH_CAP);
+  if (error) throw new Error("scan batches could not be loaded");
+  const answers = await Promise.all((data ?? []).map((b) => supabase.rpc("scan_batch_status", { p_batch: b.id })));
+  return answers.map((r) => (r.error ? null : parseScanStatus(r.data))).filter((s): s is ScanBatchStatus => s !== null);
 }
 
 /** The paid and cancel-requested centre bookings of the exam, a page at a time. */
