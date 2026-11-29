@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import type { TopicScore } from "@stem/shared";
 import { Badge } from "@/components/AppShell";
+import { TopicsToRevise } from "@/components/progress/TopicsToRevise";
 import { RemarkBox } from "@/components/results/RemarkBox";
 import { ResultScript } from "@/components/results/ResultScript";
 import { StatementButton } from "@/components/results/StatementButton";
@@ -35,7 +37,18 @@ function Figure({ label, children, testId }: { label: string; children: ReactNod
 }
 
 /** One result: the figures, the marks table, the figures of everyone who sat, the statement and the annotated script. */
-export function ResultDetail({ result: r, script, forChild }: { result: MyResult; script: ScriptForPage; forChild: boolean }) {
+export function ResultDetail({
+  result: r,
+  script,
+  forChild,
+  topicScores = [],
+}: {
+  result: MyResult;
+  script: ScriptForPage;
+  forChild: boolean;
+  /** This paper's score per topic (empty when it is not tagged: the section then does not show). */
+  topicScores?: TopicScore[];
+}) {
   const title = (
     <header>
       <h1 className="text-2xl font-semibold">{r.examTitle}</h1>
@@ -119,6 +132,8 @@ export function ResultDetail({ result: r, script, forChild }: { result: MyResult
           </div>
         </section>
       )}
+
+      <TopicsToRevise scores={topicScores} />
 
       <StatementButton result={r} />
 

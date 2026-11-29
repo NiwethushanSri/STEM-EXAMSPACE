@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import { homeFor } from "@stem/shared";
+import { homeFor, topicScores } from "@stem/shared";
 import { Frame } from "@/components/bookings/Frame";
 import { ResultDetail, type ScriptForPage } from "@/components/results/ResultDetail";
+import { parseResultExtras } from "@/lib/progress-data";
 import { parseMyResult, parseScript } from "@/lib/results-family";
 import { createClient, getSessionProfile } from "@/lib/supabase/server";
 
@@ -30,12 +31,20 @@ async function Content({ params }: { params: Promise<{ bookingId: string }> }) {
     if (parsed?.ok) script = { pages: parsed.pages, annotations: parsed.annotations };
   }
 
+  // "Topics to revise": this paper's questions and topics, as they are now. Hidden when the paper has no topic scores.
+  let scores: ReturnType<typeof topicScores> = [];
+  if (got.ok && got.result.state === "published" && got.result.status === "present") {
+    const x = await supabase.rpc("my_result_extras", { p_booking: bookingId });
+    const extras = x.error ? null : parseResultExtras(x.data);
+    if (extras?.ok) scores = topicScores(extras.questions, extras.topics, extras.optionGroups);
+  }
+
   return (
     <Frame signedIn>
       <Link href="/account/results" className="text-sm text-blue-700 hover:underline">All results</Link>
       <div className="mt-4">
         {got.ok ? (
-          <ResultDetail result={got.result} script={script} forChild={me.role === "parent"} />
+          <ResultDetail result={got.result} script={script} forChild={me.role === "parent"} topicScores={scores} />
         ) : (
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">These results could not be loaded. Please try again.</p>
         )}
