@@ -1339,6 +1339,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"question_topics": {
+                  Row: {
+                    "question_id": string,"set_at": string,"set_by": string | null,"topic_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "question_id": string,"set_at"?: string,"set_by"?: string | null,"topic_id": string
+                  }
+                  Update: {
+                    "question_id"?: string,"set_at"?: string,"set_by"?: string | null,"topic_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "question_topics_question_id_fkey"
+      columns: ["question_id"]
+isOneToOne: false
+      referencedRelation: "exam_questions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "question_topics_set_by_fkey"
+      columns: ["set_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "question_topics_topic_id_fkey"
+      columns: ["topic_id"]
+isOneToOne: false
+      referencedRelation: "topics"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"remark_requests": {
                   Row: {
                     "assigned_at": string | null,"booking_id": string,"changed": boolean | null,"done_at": string | null,"exam_id": string,"fee_pence": number,"id": string,"marker_id": string | null,"paid_at": string | null,"paid_by": string | null,"paid_note": string | null,"reason": string | null,"refund_due": boolean,"refund_note": string | null,"refunded_at": string | null,"refunded_by": string | null,"refused_at": string | null,"refused_by": string | null,"refused_reason": string | null,"requested_at": string,"requested_by": string,"result_id": string,"state": Database["public"]['Enums']["remark_state"],"total_after": number | null,"total_before": number | null,"updated_at": string
@@ -1873,6 +1905,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"topics": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"id": string,"level": Database["public"]['Enums']["exam_level"],"name": string,"position": number,"retired_at": string | null,"subject_id": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"level": Database["public"]['Enums']["exam_level"],"name": string,"position": number,"retired_at"?: string | null,"subject_id": number,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"level"?: Database["public"]['Enums']["exam_level"],"name"?: string,"position"?: number,"retired_at"?: string | null,"subject_id"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "topics_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "topics_subject_id_fkey"
+      columns: ["subject_id"]
+isOneToOne: false
+      referencedRelation: "subjects"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"tutor_students": {
                   Row: {
                     "student_id": string,"tutor_id": string
@@ -2069,6 +2127,12 @@ isOneToOne: false
                            },
 "exam_structure_valid":
 { Args: { "p_pages": (number)[],"p_structure": Json }; Returns: boolean
+                           },
+"exam_topics_get":
+{ Args: { "p_exam": string }; Returns: Json
+                           },
+"exam_topics_save":
+{ Args: { "p_exam": string,"p_tags": Json }; Returns: Json
                            },
 "expire_unconfirmed":
 { Args: { "p_now"?: string }; Returns: number
@@ -3351,6 +3415,18 @@ isOneToOne: false
                            },
 "structure_can_edit":
 { Args: { "p_exam": string,"p_user": string }; Returns: boolean
+                           },
+"topic_retire":
+{ Args: { "p_id": string,"p_retired": boolean }; Returns: Json
+                           },
+"topic_save":
+{ Args: { "p_id": string,"p_level": string,"p_name": string,"p_subject": number }; Returns: Json
+                           },
+"topics_list":
+{ Args: { "p_level": string,"p_subject": number }; Returns: Json
+                           },
+"topics_reorder":
+{ Args: { "p_ids": (string)[],"p_level": string,"p_subject": number }; Returns: Json
                            }
           }
           Enums: {

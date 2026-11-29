@@ -788,3 +788,20 @@ const seriesMessages: Record<string, string> = {
 export function seriesMessageFor(code: string | null | undefined): string {
   return code && Object.hasOwn(seriesMessages, code) ? seriesMessages[code] : messages.internal;
 }
+
+/** 4B Task 2: failure codes of the topic functions (topics_list, topic_save, topics_reorder, topic_retire,
+ * exam_topics_get, exam_topics_save). invalid_input here is a name that is not 1 to 60 characters, or a list the page
+ * built wrongly. Unknown codes get the generic message. */
+const topicsMessages: Record<string, string> = {
+  forbidden: FORBIDDEN,
+  invalid_input: "Check the topic names (1 to 60 characters) and try again.",
+  not_found: "Not found. Refresh the page.",
+  conflict: "This subject and level already has a topic with that name.",
+  too_many: "A subject and level can have at most 200 topics.",
+  level_required: "Set this exam's level first.",
+  retired_topic: "A retired topic can't be added to a question.",
+};
+
+export function topicsMessageFor(code: string | null | undefined): string {
+  return code && Object.hasOwn(topicsMessages, code) ? topicsMessages[code] : messages.internal;
+}
