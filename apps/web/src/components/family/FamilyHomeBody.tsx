@@ -13,6 +13,8 @@ import { parseMyResults } from "@/lib/results-family";
 import { requireStaff } from "@/lib/staff-gate";
 import { createClient } from "@/lib/supabase/server";
 
+const familyResultHref = (bookingId: string) => `/account/results/${bookingId}`;
+
 type Row = Omit<FamilyBookingRow, "exam"> & { exam: FamilyBookingRow["exam"] | NonNullable<FamilyBookingRow["exam"]>[] };
 
 function ExamList({ exams, empty, testId }: { exams: HomeExam[]; empty: string; testId: string }) {
@@ -120,7 +122,7 @@ export async function FamilyHomeBody({ role, searchParams }: { role: "student" |
       {(children === null || (child && (progress === null || !progress.ok || progress.data.points.length > 0))) && (
         <Card title="Your progress">
           {child && progress?.ok ? (
-            <ProgressCards data={progress.data} hrefBase="/account/progress" />
+            <ProgressCards data={progress.data} hrefBase="/account/progress" resultHref={familyResultHref} />
           ) : (
             <p role="alert" className="text-sm text-red-700">Your progress could not be loaded. Please try again.</p>
           )}

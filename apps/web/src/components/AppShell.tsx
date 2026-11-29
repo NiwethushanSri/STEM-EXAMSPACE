@@ -87,6 +87,7 @@ const roleNav: Record<string, { name: string; items: NavItem[] }> = {
       { href: "/teacher", label: "Home" },
       { href: "/teacher/exams", label: "Exams" },
       { href: "/teacher/topics", label: "Topics" },
+      { href: "/teacher/results", label: "Results" },
       { href: "/teacher/attendance", label: "Attendance" },
       { href: "/marking", label: "Marking" },
     ],

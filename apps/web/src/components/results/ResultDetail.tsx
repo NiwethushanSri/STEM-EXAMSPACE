@@ -36,26 +36,42 @@ function Figure({ label, children, testId }: { label: string; children: ReactNod
   );
 }
 
-/** One result: the figures, the marks table, the figures of everyone who sat, the statement and the annotated script. */
+/**
+ * One result: the figures, the marks table, the figures of everyone who sat, the statement and the annotated script.
+ * For staff (`viewer` "staff", Phase 4B Task 8) the child is named in full with their index number, and the statement and
+ * the re-mark box are not there: they belong to the family.
+ */
 export function ResultDetail({
   result: r,
   script,
   forChild,
+  viewer = "family",
+  lastName = "",
   topicScores = [],
   topicsFailed = false,
 }: {
   result: MyResult;
   script: ScriptForPage;
   forChild: boolean;
+  viewer?: "family" | "staff";
+  /** The child's surname, for staff (the family pages do not show it). */
+  lastName?: string;
   /** This paper's score per topic (empty when it is not tagged: the section then does not show). */
   topicScores?: TopicScore[];
   /** The topics could not be read: say so, rather than hide the section as for an untagged paper. */
   topicsFailed?: boolean;
 }) {
+  const staff = viewer === "staff";
   const title = (
     <header>
       <h1 className="text-2xl font-semibold">{r.examTitle}</h1>
-      {forChild && <p className="mt-1 text-slate-700">For {r.firstName || "your child"}</p>}
+      {staff && (
+        <p data-testid="result-student" className="mt-1 text-slate-700">
+          {`${r.firstName} ${lastName}`.trim()}
+          {r.indexNumber && <span className="ml-2 tabular-nums text-slate-600">{r.indexNumber}</span>}
+        </p>
+      )}
+      {!staff && forChild && <p className="mt-1 text-slate-700">For {r.firstName || "your child"}</p>}
       <p className="mt-1 text-sm text-slate-600">
         {r.subject ? `${r.subject} · ` : ""}
         {formatLondon(r.startsAt)} · {SITTING_MODE_LABEL[r.sitting]}
@@ -86,7 +102,7 @@ export function ResultDetail({
     <div className="space-y-8">
       {title}
 
-      <section aria-label="Your result" className="space-y-3">
+      <section aria-label={staff ? "Result" : "Your result"} className="space-y-3">
         <dl className="grid gap-3 sm:grid-cols-3">
           <Figure label="Total" testId="result-total">{totalText(r.total, r.maxTotal)}</Figure>
           <Figure label="Grade" testId="result-grade">{r.grade ?? "–"}</Figure>
@@ -142,12 +158,12 @@ export function ResultDetail({
         <TopicsToRevise scores={topicScores} />
       )}
 
-      <StatementButton result={r} />
+      {!staff && <StatementButton result={r} />}
 
-      {remarkBoxShown(r.state, r.remark) && <RemarkBox bookingId={r.bookingId} remark={r.remark} />}
+      {!staff && remarkBoxShown(r.state, r.remark) && <RemarkBox bookingId={r.bookingId} remark={r.remark} />}
 
-      <section aria-label="Your script">
-        <h2 className="mb-2 font-semibold">Your script</h2>
+      <section aria-label={staff ? "Marked script" : "Your script"}>
+        <h2 className="mb-2 font-semibold">{staff ? "Marked script" : "Your script"}</h2>
         {script && script.pages.length > 0 ? (
           <ResultScript bookingId={r.bookingId} pages={script.pages} annotations={script.annotations} />
         ) : (

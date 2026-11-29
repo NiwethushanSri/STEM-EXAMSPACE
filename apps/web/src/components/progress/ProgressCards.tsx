@@ -8,7 +8,6 @@ import { figure, STATUS_TEXT, type ResultStatus } from "@/lib/results-family";
 /** The text colour of anything forecast (DESIGN.md, "Forecast Is Orange"). */
 export const FORECAST_TEXT = "text-[#8a4a0b]";
 export const FORECAST_ESTIMATE = " (estimate)";
-const RESULT_HREF = "/account/results";
 const RESULT_LIMIT_NOTE = "Only the latest 500 results are shown.";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -62,13 +61,13 @@ function statusOf(p: ProgressPoint): string {
 }
 
 /** Results of an exam with no level: they join no line, so they are listed as plain results. */
-function Singles({ points }: { points: ProgressPoint[] }) {
+function Singles({ points, resultHref, prefetch }: { points: ProgressPoint[]; resultHref: (bookingId: string) => string; prefetch: boolean | undefined }) {
   if (points.length === 0) return null;
   return (
     <ul data-testid="progress-singles" className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
       {points.map((p) => (
         <li key={p.bookingId}>
-          <Link href={`${RESULT_HREF}/${p.bookingId}`} className="block space-y-1 p-4 text-sm hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">
+          <Link href={resultHref(p.bookingId)} prefetch={prefetch} className="block space-y-1 p-4 text-sm hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">
             <span className="text-base font-semibold text-blue-800">{examLabel(p.examTitle, p.paper)}</span>
             <span className="block text-slate-600">{formatLondon(p.startsAt)}</span>
             <span className="block font-medium tabular-nums text-slate-900">{statusOf(p)}</span>
@@ -82,9 +81,9 @@ function Singles({ points }: { points: ProgressPoint[] }) {
 /**
  * One card per progress line (a subject at a level), in the order buildLines gives: the summary, the forecast with
  * "(estimate)" and the topics to revise on the latest paper. Each opens that line's page. Results of exams with no level
- * follow as plain results.
+ * follow as plain results. `hrefBase` and `resultHref` say where the lines and the results open (a family's pages or the staff's).
  */
-export function ProgressCards({ data, hrefBase }: { data: ProgressData; hrefBase: string }) {
+export function ProgressCards({ data, hrefBase, resultHref, noPrefetch = false }: { data: ProgressData; hrefBase: string; resultHref: (bookingId: string) => string; /** Staff: result links are never prefetched (opening a script is recorded). */ noPrefetch?: boolean }) {
   const { lines, singles } = buildLines(data.points);
   if (lines.length === 0 && singles.length === 0) {
     return <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500">{NO_RESULTS}</p>;
@@ -98,7 +97,7 @@ export function ProgressCards({ data, hrefBase }: { data: ProgressData; hrefBase
           ))}
         </ul>
       )}
-      <Singles points={singles} />
+      <Singles points={singles} resultHref={resultHref} prefetch={noPrefetch ? false : undefined} />
       {data.more && <p className="text-sm text-slate-500">{RESULT_LIMIT_NOTE}</p>}
     </div>
   );
