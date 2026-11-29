@@ -2,6 +2,7 @@ export * from "./forecast";
 export * from "./progress";
 export * from "./types";
 export * from "./errors";
+export * from "./levels";
 export * from "./roles";
 export * from "./supabase";
 export * from "./functions";

@@ -789,9 +789,10 @@ export function seriesMessageFor(code: string | null | undefined): string {
   return code && Object.hasOwn(seriesMessages, code) ? seriesMessages[code] : messages.internal;
 }
 
-/** 4B Task 2: failure codes of the topic functions (topics_list, topic_save, topics_reorder, topic_retire,
- * exam_topics_get, exam_topics_save). invalid_input here is a name that is not 1 to 60 characters, or a list the page
- * built wrongly. Unknown codes get the generic message. */
+/** 4B Tasks 2 and 3: failure codes of the topic functions (topics_list, topic_save, topics_reorder, topic_retire,
+ * exam_topics_get, exam_topics_save). invalid_input means a name that is not 1 to 60 characters, or a list the page built
+ * wrongly, on the topics pages ("topics"); in the tagger ("tags", exam_topics_save) it means a question with more than
+ * 5 topics, or one that carries no marks (it has parts). Unknown codes get the generic message. */
 const topicsMessages: Record<string, string> = {
   forbidden: FORBIDDEN,
   invalid_input: "Check the topic names (1 to 60 characters) and try again.",
@@ -802,6 +803,11 @@ const topicsMessages: Record<string, string> = {
   retired_topic: "A retired topic can't be added to a question.",
 };
 
-export function topicsMessageFor(code: string | null | undefined): string {
+export type TopicsContext = "topics" | "tags";
+
+const TAGS_INVALID = "A question can carry at most 5 topics, and only a question that carries marks takes topics. Check and try again.";
+
+export function topicsMessageFor(code: string | null | undefined, context: TopicsContext = "topics"): string {
+  if (code === "invalid_input" && context === "tags") return TAGS_INVALID;
   return code && Object.hasOwn(topicsMessages, code) ? topicsMessages[code] : messages.internal;
 }

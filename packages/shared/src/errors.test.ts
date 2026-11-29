@@ -634,3 +634,18 @@ describe("topicsMessageFor (4B Task 2)", () => {
     expect(topicsMessageFor(undefined)).toBe("Something went wrong. Please try again.");
   });
 });
+
+describe("topicsMessageFor in the tagger (4B Task 3)", () => {
+  it("invalid_input_in_the_tagger_is_not_a_topic_name_error", () => {
+    const m = topicsMessageFor("invalid_input", "tags");
+    expect(m).toBe("A question can carry at most 5 topics, and only a question that carries marks takes topics. Check and try again.");
+    expect(m).not.toMatch(/topic names/);
+    expect(topicsMessageFor("invalid_input", "topics")).toBe("Check the topic names (1 to 60 characters) and try again.");
+    expect(topicsMessageFor("invalid_input")).toBe("Check the topic names (1 to 60 characters) and try again.");
+  });
+  it("other codes read the same in the tagger", () => {
+    expect(topicsMessageFor("retired_topic", "tags")).toBe("A retired topic can't be added to a question.");
+    expect(topicsMessageFor("level_required", "tags")).toBe("Set this exam's level first.");
+    expect(topicsMessageFor("nope", "tags")).toBe("Something went wrong. Please try again.");
+  });
+});

@@ -4,8 +4,8 @@ import { TeacherExams } from "@/components/exams/TeacherExams";
 import { loadTeacherExams } from "@/lib/exams-staff";
 
 async function Body() {
-  const { exams, subjects, venues } = await loadTeacherExams();
-  return <TeacherExams exams={exams} subjects={subjects} venues={venues} />;
+  const { exams, subjects, venues, series } = await loadTeacherExams();
+  return <TeacherExams exams={exams} subjects={subjects} venues={venues} series={series} />;
 }
 
 export default function TeacherExamsPage() {

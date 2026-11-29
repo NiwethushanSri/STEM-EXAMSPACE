@@ -2,12 +2,15 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { AppShell, Card } from "@/components/AppShell";
 import { StructureEditor } from "@/components/marking/StructureEditor";
+import { TopicTagger } from "@/components/progress/TopicTagger";
 import { loadExamStructure } from "@/lib/exam-structure-server";
-import { markSchemeBeginAction, markSchemeRemoveAction, markSchemeStoredAction, saveStructureAction } from "../actions";
+import { loadExamTopics } from "@/lib/topics-server";
+import { markSchemeBeginAction, markSchemeRemoveAction, markSchemeStoredAction, saveExamTagsAction, saveStructureAction } from "../actions";
 
 async function Body({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { exam, view, problem } = await loadExamStructure(id, ["admin", "owner"]);
+  const tags = view ? await loadExamTopics(exam.id) : null;
   return (
     <div className="space-y-5">
       <div>
@@ -33,6 +36,17 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
             {problem}
           </p>
         </Card>
+      )}
+      {tags && (
+        <TopicTagger
+          examId={exam.id}
+          view={tags.view}
+          levelRequired={tags.levelRequired}
+          problem={tags.problem}
+          examHref={`/admin/exams/${exam.id}`}
+          topicsHref="/admin/topics"
+          save={saveExamTagsAction}
+        />
       )}
     </div>
   );
