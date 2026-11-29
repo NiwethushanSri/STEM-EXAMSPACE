@@ -15,6 +15,8 @@ const AREAS: Record<string, readonly AppRole[]> = {
   "/teacher": ["teacher"],
   "/tutor": ["tutor"],
   "/corrector": ["corrector"],
+  // Progress and result pages for the staff who read them; the database decides which children and results each sees.
+  "/staff": ["owner", "admin", "teacher", "tutor"],
   // Markers and the staff who run marking; who may mark is the database's approval.
   "/marking": ["corrector", "teacher", "admin", "owner"],
   // The family homes: each role opens its own.
