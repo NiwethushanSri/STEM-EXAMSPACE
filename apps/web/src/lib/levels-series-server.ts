@@ -1,0 +1,85 @@
+import "server-only";
+import { revalidatePath } from "next/cache";
+import { isExamLevel, seriesMessageFor, type ExamLevel } from "@stem/shared";
+import { createClient } from "@/lib/supabase/server";
+import { isUuid } from "@/lib/uuid";
+import { parseSeriesList, seriesNameProblem, type ProgressResult, type SeriesOption } from "@/lib/levels-series";
+
+/**
+ * Series, and the level and series of an exam, as the staff pages use them. The database decides who may read or change
+ * them and re-checks every rule; the actions call these after their own requireStaff.
+ */
+
+const GENERIC = "Something went wrong. Please try again.";
+
+function codeOf(data: unknown): string | undefined {
+  return data && typeof data === "object" && !Array.isArray(data) && typeof (data as { code?: unknown }).code === "string"
+    ? (data as { code: string }).code
+    : undefined;
+}
+
+function answered(data: unknown, error: unknown): boolean {
+  return !error && !!data && typeof data === "object" && !Array.isArray(data) && (data as { ok?: unknown }).ok === true;
+}
+
+/** Every series, newest first (at most 500; `more` says there are others). Empty, with `failed`, when it cannot be read. */
+export async function loadSeries(): Promise<{ series: SeriesOption[]; more: boolean; failed: boolean }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("exam_series_list");
+  const parsed = error ? null : parseSeriesList(data);
+  return parsed ? { ...parsed, failed: false } : { series: [], more: false, failed: true };
+}
+
+/** The level and series now on an exam, for the exam page's box. */
+export async function loadExamLevelSeries(examId: string): Promise<{ level: ExamLevel | null; seriesId: string | null }> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("exams").select("level, series_id").eq("id", examId).maybeSingle();
+  return { level: data?.level ?? null, seriesId: data?.series_id ?? null };
+}
+
+function refresh() {
+  revalidatePath("/admin/series");
+  revalidatePath("/admin/exams");
+  revalidatePath("/teacher/exams");
+}
+
+/** Adds a series (id null) or renames one. */
+export async function saveSeries(id: string | null, name: string): Promise<ProgressResult> {
+  if ((id !== null && !isUuid(id)) || typeof name !== "string") return { ok: false, message: GENERIC };
+  const problem = seriesNameProblem(name);
+  if (problem) return { ok: false, message: problem };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("exam_series_save", { p_id: id as unknown as string, p_name: name.trim() });
+  if (!answered(data, error)) return { ok: false, message: seriesMessageFor(error ? undefined : codeOf(data)) };
+  refresh();
+  return { ok: true, message: id ? "Series renamed." : "Series added." };
+}
+
+/** Marks a series finished, or reopens it. */
+export async function finishSeries(id: string, finished: boolean): Promise<ProgressResult> {
+  if (!isUuid(id) || typeof finished !== "boolean") return { ok: false, message: GENERIC };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("exam_series_finish", { p_id: id, p_finished: finished });
+  if (!answered(data, error)) return { ok: false, message: seriesMessageFor(error ? undefined : codeOf(data)) };
+  refresh();
+  return { ok: true, message: finished ? "Series marked finished." : "Series reopened." };
+}
+
+/** Sets the level and series of any exam (the admin box on the exam page). Null clears one. */
+export async function setLevelSeries(examId: string, level: string | null, seriesId: string | null): Promise<ProgressResult> {
+  if (!isUuid(examId) || (level !== null && !isExamLevel(level)) || (seriesId !== null && !isUuid(seriesId))) {
+    return { ok: false, message: GENERIC };
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("exam_level_series_set", {
+    p_exam: examId,
+    p_level: level as unknown as string,
+    p_series: seriesId as unknown as string,
+  });
+  if (!answered(data, error)) return { ok: false, message: seriesMessageFor(error ? undefined : codeOf(data)) };
+  revalidatePath(`/admin/exams/${examId}`);
+  revalidatePath(`/admin/exams/${examId}/structure`);
+  revalidatePath(`/teacher/exams/${examId}/structure`);
+  refresh();
+  return { ok: true, message: "Level and series saved." };
+}

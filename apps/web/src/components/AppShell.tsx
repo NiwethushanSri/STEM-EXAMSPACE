@@ -13,7 +13,7 @@ export function ShellUserProvider({ user, children }: { user: ShellUser; childre
   return <ShellUserContext.Provider value={user}>{children}</ShellUserContext.Provider>;
 }
 
-const LIVE_ADMIN = ["/admin/attendance", "/admin/accounts", "/admin/exams", "/admin/venues", "/admin/bookings", "/admin/finance", "/admin/scripts", "/admin/marking"];
+const LIVE_ADMIN = ["/admin/attendance", "/admin/accounts", "/admin/exams", "/admin/venues", "/admin/bookings", "/admin/finance", "/admin/scripts", "/admin/marking", "/admin/results", "/admin/series", "/admin/topics"];
 
 /** Admin pages that still show sample data until their part of the build. */
 function isPreviewPath(pathname: string) {
@@ -68,6 +68,8 @@ const roleNav: Record<string, { name: string; items: NavItem[] }> = {
       { href: "/owner/accounts", label: "Accounts" },
       { href: "/owner/staff", label: "Staff" },
       { href: "/admin/exams", label: "Exams" },
+      { href: "/admin/series", label: "Series" },
+      { href: "/admin/topics", label: "Topics" },
       { href: "/admin/venues", label: "Venues" },
       { href: "/admin/bookings", label: "Bookings & payments" },
       { href: "/admin/attendance", label: "Attendance" },
@@ -84,6 +86,7 @@ const roleNav: Record<string, { name: string; items: NavItem[] }> = {
     items: [
       { href: "/teacher", label: "Home" },
       { href: "/teacher/exams", label: "Exams" },
+      { href: "/teacher/topics", label: "Topics" },
       { href: "/teacher/attendance", label: "Attendance" },
       { href: "/marking", label: "Marking" },
     ],
@@ -102,6 +105,8 @@ const roleNav: Record<string, { name: string; items: NavItem[] }> = {
       { href: "/admin", label: "Dashboard" },
       { href: "/admin/accounts", label: "Accounts" },
       { href: "/admin/exams", label: "Exams" },
+      { href: "/admin/series", label: "Series" },
+      { href: "/admin/topics", label: "Topics" },
       { href: "/admin/venues", label: "Venues" },
       { href: "/admin/results", label: "Results" },
       { href: "/admin/bookings", label: "Bookings & payments" },
