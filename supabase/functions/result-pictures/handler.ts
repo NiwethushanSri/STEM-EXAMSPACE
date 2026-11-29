@@ -1,10 +1,13 @@
-// Signs the links to the pictures of a family's annotated script (Phase 4A Task 6). The database decides, as the
-// caller, which pictures they may see and gives their paths (result_picture_paths, migration 20261126000004): only the
-// booking's student or a parent linked to them, only while the results are published, and only the script's own pages
-// that have a marking picture. This function signs exactly those paths, for 120 seconds, with the service role.
-// Families never hold a path and cannot make a link themselves: no storage policy lets them read script-pages.
+// Signs the links to the pictures of an annotated script (Phase 4A Task 6; staff added in Phase 4B Task 7). The database
+// decides, as the caller, which pictures they may see and gives their paths: for a student or a parent
+// result_picture_paths (migration 20261126000004: only the booking's student or a parent linked to them), for a teacher,
+// tutor, admin or owner staff_result_picture_paths (migration 20261129000004: only the students and subjects they may
+// see); in both only while the results are published, and only the script's own pages that have a marking picture. This
+// function signs exactly those paths, for 120 seconds, with the service role. Nobody holds a path or can make a link
+// themselves: no storage policy lets them read script-pages. Correctors are refused.
 //
-// POST {booking_id, page_ids} (1 to 40 page ids) with the caller's token (a student or a parent, account active):
+// POST {booking_id, page_ids} (1 to 40 page ids) with the caller's token (a student, parent, teacher, tutor, admin or
+// owner, account active):
 //   200 {ok: true, expires_in: 120, urls: [{page_id, url}]} for the pages allowed, in page order
 //   400 {ok: false, code: invalid_input}; 401 no token; 403 {ok: false, code: forbidden} for any other role or an
 //   account that is not active; 404 {ok: false, code: not_found} when none of the pages is allowed (whatever the
@@ -20,8 +23,8 @@ export const BUCKET = "script-pages";
 export const LINK_SECONDS = 120;
 /** The most pages one request may ask for. */
 export const MAX_PAGES = 40;
-/** Who may ask: the families. The database checks that the booking is theirs. */
-export const ROLES: AppRole[] = ["student", "parent"];
+/** Who may ask: the families and the staff who read results. The database checks that the booking is theirs to see. */
+export const ROLES: AppRole[] = ["student", "parent", "teacher", "tutor", "admin", "owner"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface Deps {
@@ -34,7 +37,7 @@ export interface Deps {
 
 const refuse = (code: string, status: number) => jsonResponse({ ok: false, code }, status);
 
-/** The rows result_picture_paths gave, or null when its answer makes no sense (a row with no path, or a page not asked). */
+/** The rows the paths function gave, or null when its answer makes no sense (a row with no path, or a page not asked). */
 function pathsOf(data: unknown, asked: Set<string>): { page_id: string; path: string }[] | null {
   if (!Array.isArray(data)) return null;
   const out: { page_id: string; path: string }[] = [];
@@ -50,8 +53,9 @@ function pathsOf(data: unknown, asked: Set<string>): { page_id: string; path: st
 export function makeHandler(deps: Deps): (req: Request) => Promise<Response> {
   return async (req) => {
     if (req.method !== "POST") return refuse("invalid_input", 405);
+    let caller: { id: string; role: AppRole };
     try {
-      await deps.requireCaller(req, ROLES);
+      caller = await deps.requireCaller(req, ROLES);
     } catch (e) {
       if (e instanceof HttpError) return refuse(e.code, e.status);
       throw e;
@@ -72,7 +76,8 @@ export function makeHandler(deps: Deps): (req: Request) => Promise<Response> {
       return refuse("invalid_input", 400);
     }
 
-    const { data, error } = await deps.callerClient(req).rpc("result_picture_paths", { p_booking: bookingId, p_pages: pageIds });
+    const rpc = caller.role === "student" || caller.role === "parent" ? "result_picture_paths" : "staff_result_picture_paths";
+    const { data, error } = await deps.callerClient(req).rpc(rpc, { p_booking: bookingId, p_pages: pageIds });
     if (error) {
       console.error(`[result-pictures] paths failed code=${error.code ?? "unknown"}`);
       return refuse("internal", 500);

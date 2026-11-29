@@ -2931,20 +2931,34 @@ isOneToOne: false
               "page_id": string,"path": string
             }[]
                            },
+"result_picture_paths_of":
+{ Args: { "p_booking": string,"p_pages": (string)[] }; Returns: {
+              "page_id": string,"path": string
+            }[]
+                           },
 "result_rank":
 { Args: { "p_total": number,"p_totals": (number)[] }; Returns: number
                            },
 "result_script_get":
 { Args: { "p_booking": string }; Returns: Json
                            },
+"result_script_of":
+{ Args: { "p_booking": string }; Returns: string
+                           },
 "result_script_shown":
 { Args: { "p_booking": string }; Returns: string
+                           },
+"result_script_view":
+{ Args: { "p_booking": string }; Returns: Json
                            },
 "result_status_set":
 { Args: { "p_booking": string,"p_reason": string,"p_status": string }; Returns: Json
                            },
 "result_versions_record":
 { Args: { "p_at": string,"p_bookings": (string)[],"p_by": string,"p_exam": string,"p_reason": string }; Returns: number
+                           },
+"result_view":
+{ Args: { "p_booking": string }; Returns: Json
                            },
 "results_cohort":
 { Args: { "p_exam": string }; Returns: Json
@@ -3425,8 +3439,37 @@ isOneToOne: false
 "sitting_phase":
 { Args: { "p_exam": Omit<Database["public"]['Tables']["exams"]['Row'], Database["public"]['Tables']["exams"]['ComputedFields']>,"p_now": string }; Returns: string
                            },
+"staff_can_see":
+{ Args: { "p_student": string,"p_subject": number }; Returns: boolean
+                           },
+"staff_can_see_result":
+{ Args: { "p_booking": string }; Returns: boolean
+                           },
+"staff_progress":
+{ Args: { "p_student": string }; Returns: Json
+                           },
+"staff_result":
+{ Args: { "p_booking": string }; Returns: Json
+                           },
+"staff_result_extras":
+{ Args: { "p_booking": string }; Returns: Json
+                           },
+"staff_result_picture_paths":
+{ Args: { "p_booking": string,"p_pages": (string)[] }; Returns: {
+              "page_id": string,"path": string
+            }[]
+                           },
+"staff_result_script_get":
+{ Args: { "p_booking": string }; Returns: Json
+                           },
 "structure_can_edit":
 { Args: { "p_exam": string,"p_user": string }; Returns: boolean
+                           },
+"teacher_results":
+{ Args: { "p_exam": string }; Returns: Json
+                           },
+"teacher_results_exams":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "topic_retire":
 { Args: { "p_id": string,"p_retired": boolean }; Returns: Json
@@ -3439,6 +3482,9 @@ isOneToOne: false
                            },
 "topics_reorder":
 { Args: { "p_ids": (string)[],"p_level": string,"p_subject": number }; Returns: Json
+                           },
+"tutor_students_list":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            }
           }
           Enums: {
