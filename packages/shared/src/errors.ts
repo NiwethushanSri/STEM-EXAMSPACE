@@ -774,3 +774,17 @@ export function remarkMessageFor(code: string | null | undefined, closesAt?: str
   }
   return code && Object.hasOwn(remarkMessages, code) ? remarkMessages[code] : messages.internal;
 }
+
+/** 4B Task 1: failure codes of the series and level functions (exam_series_list, exam_series_save, exam_series_finish,
+ * exam_level_series_set). invalid_input here is a series name that is not 3 to 80 characters (an unknown level cannot be
+ * picked on the page). Unknown codes get the generic message. */
+const seriesMessages: Record<string, string> = {
+  forbidden: FORBIDDEN,
+  invalid_input: "Give the series a name of 3 to 80 characters.",
+  conflict: "A series with this name already exists.",
+  not_found: "Not found. Refresh the page.",
+};
+
+export function seriesMessageFor(code: string | null | undefined): string {
+  return code && Object.hasOwn(seriesMessages, code) ? seriesMessages[code] : messages.internal;
+}
