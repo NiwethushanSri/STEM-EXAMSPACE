@@ -11,7 +11,8 @@ Families sit several mocks a year. Today each published result stands alone: a f
 ## Who it serves
 
 - **Students** and **parents** first. A parent may have several children.
-- **Teachers** (for their own subjects) and **tutors** (for their own students), who see published results and write notes to families.
+- **Teachers** (for their own subjects) and **tutors** (for their own students), who see published results, including the marked script, and write notes to families.
+- **Admins** (the owner and admin roles), who see every child's progress and published results, including the marked script, and can hide a note.
 
 ## Goals
 
@@ -21,7 +22,7 @@ Families sit several mocks a year. Today each published result stands alone: a f
 4. A forecast grade range, clearly labelled as an estimate.
 5. A parent dashboard with a switch between children; the student home shows the same without the switch.
 6. A downloadable progress report (PDF) per child, and an email to parents when a series ends saying it is ready.
-7. Teachers and tutors can see the published results they need.
+7. Teachers, tutors and admins can see the published results they need, including the marked script.
 
 ## Non-goals
 
@@ -45,10 +46,10 @@ Families sit several mocks a year. Today each published result stands alone: a f
 
 ## Constraints carried from Phase 4A and the specification
 
-- **Published only.** Families, teachers and tutors read only what was published: the latest published version of each result (`result_versions`), never the live `results` row, never prepared or withdrawn results. A withdrawn result drops out of the progress view until it is published again.
+- **Published only.** Families, teachers and tutors, and admins on the pages this part adds, read only what was published: the latest published version of each result (`result_versions`), never the live `results` row, never prepared or withdrawn results. A withdrawn result drops out of the progress view until it is published again.
 - **Comparisons with others (4A Call 8).** The average and the middle half (the middle 50% of marks) are the whole exam's figures exactly as 4A publishes them (`exam_results.cohort`, built by `results_cohort`: every present candidate, home and centre together), the same figures the 4A result page shows. With fewer than 5 present candidates, show nothing to compare and say "Too few candidates to compare." Never the highest or lowest. A rank is within the candidate's sitting mode, as published, and always says "out of N at home" or "at the centre".
 - **Families never see marking detail (4A plan lines 50 to 54).** No marker name or id and no `lead_note`, `sent_back_note`, review note or audit reason. Another family's booking or child returns "not found", the same as an invented id.
-- **The usual pattern for new tables:** row-level security on and readable by admins only. Families, teachers and tutors read through new definer functions built like `my_results` (`20261126000004_results_family.sql`). Every write goes through a definer function with an audit row, and a reason where an admin overrides. Family lists are capped (4A uses 500).
+- **The usual pattern for new tables:** row-level security on and readable by admins only. Families, teachers, tutors and admins read through new definer functions built like `my_results` (`20261126000004_results_family.sql`). Every write goes through a definer function with an audit row, and a reason where an admin overrides. Family lists are capped (4A uses 500).
 - **Teachers and tutors never see money or student photos** (questionnaire answers 145 and 146).
 - **Emails carry no marks** (4A). They say something is ready and link to the page.
 - **The look.** Staff pages keep the staff look. Family pages match "My bookings" and the 4A results pages (`apps/web/DESIGN.md`).
@@ -66,6 +67,7 @@ Families sit several mocks a year. Today each published result stands alone: a f
    - each point can show the cohort's average and middle half;
    - the parent dashboard as sketched below.
 4. **Approach: work progress out when the page opens** (below).
+5. **Who sees the marked script, besides the family: teachers, tutors and admins.** Each sees a child's published result in full, the page pictures with the ticks and notes included, within the limits of section 5. Today only the family can.
 
 ## Approaches considered
 
@@ -125,11 +127,15 @@ Families sit several mocks a year. Today each published result stands alone: a f
 - **The email.** When a note is written, the student and their linked parents get an email: "You have a new note from {name}, {subject} teacher", with a link and without the note itself. With email off (as on staging today), nothing is sent and the note still shows.
 - **Markers stay anonymous to families.** Correctors (the marker-only role) cannot write notes. A teacher can write notes on their subjects whether or not they also marked; nothing in a note, or anywhere a family can see, says who marked a script. A note is about the child, not a record of the marking. (Designer's call after the review: in a small centre most teachers also mark, so barring markers would bar most teachers.)
 
-### 5. What teachers and tutors see
+### 5. What teachers, tutors and admins see
 
 - **Tutors:** a "My students" list on `/tutor`, and for each student the same progress pages a family sees, framed as staff pages.
 - **Teachers:** a "Results" page for their own subjects: each exam's published results by candidate (name, index number, total, percentage, grade, status), and each child's progress for that subject only, where they write notes.
-- **Never shown to either:** money, photos, other subjects (for teachers), other students (for tutors), marker names or marking notes, results that are not published.
+- **Admins:** from a child's account in the admin pages, that child's progress pages and published results as the family sees them, for every subject. Admins hide notes from these pages (section 4). They do not write notes; notes come from teachers and tutors. (Designer's call.)
+- **The marked script (owner decision 5).** Opening one result, each of them sees what the family sees on 4A's result page: the marks per question, the topics, and the page pictures with the ticks and notes, through a staff route alongside the family one. A teacher sees it for their own subjects, a tutor for their own students, an admin for every child.
+- **Each staff opening of a marked script is recorded** in the audit log (who, which child, which result), so the owner can see who has looked. Families' own openings are not recorded. (Designer's call: the script shows a child's handwriting, and it now reaches more people.)
+- **Never shown to teachers or tutors:** money, photos, other subjects (for teachers), other students (for tutors), marker names or marking notes, results that are not published.
+- **The marked script shows staff what it shows families.** No marker names, lead notes, sent-back notes or review notes are added for teachers, tutors or admins on these pages. Admins still reach the marking detail through the existing marking and scripts pages, as today.
 - **Registers do not change.** The Part 2 rule that teachers see no names on registers still holds there; names appear on these results pages only.
 
 ### 6. The parent dashboard and the student home
@@ -167,12 +173,13 @@ The parent dashboard replaces the parent home's body (`/parent`, today `FamilyHo
 ### 8. Reading the data
 
 - **Family functions,** built like `my_results`. Given a child who is the caller (`auth.uid()`), or whose family the caller belongs to (`is_family_of`), they return the progress lines, points, topic scores, notes and forecast inputs, from published versions only. Another child returns not found.
-- **Staff functions,** scoped by `teacher_subjects` and `tutor_students`, return only what section 5 allows.
+- **Staff functions,** scoped by `teacher_subjects`, `tutor_students` and `is_staff_admin()` (owner and admin), return only what section 5 allows.
+- **The marked script for staff.** Today every route to a result is family-only: `my_result`, `result_script_get`, `result_picture_paths` and the `result-pictures` Edge Function. Each gets a staff path with the same scopes, returning the same published, family-safe content, and writing the audit row for each opening. Picture links stay short-lived, as for families. The family path does not change.
 - **One place for the maths.** Topics, "Topics to revise", the forecast and "same paper" are worked out in one place, which both the pages and the PDF use. The builder decides where: in the database, or in `packages/shared` with the database returning the raw published figures. Either way it is tested once and reused, never written twice.
 
 ## Testing expectations
 
-- **Database tests** for every access rule: another family's child, a teacher of another subject, a tutor of another student, an unpublished or withdrawn result. All return nothing, or not found.
+- **Database tests** for every access rule: another family's child, a teacher of another subject, a tutor of another student, a corrector, an unpublished or withdrawn result. All return nothing, or not found. The same for the staff path to the marked script and its pictures, and a test that each staff opening writes its audit row.
 - **Tests of the maths:**
   - topic scores with shared and optional questions;
   - the 3-mark and 80% rules, and ties;
@@ -193,7 +200,7 @@ Not for the 1 December 2026 opening: Phases 1A to 4A are not yet merged or deplo
 1. Level and series on exams, and topics on questions (staff only).
 2. The family progress pages and the parent dashboard, with "Topics to revise" and the forecast.
 3. Notes from teachers and tutors, with their email.
-4. What teachers and tutors see.
+4. What teachers, tutors and admins see, including the marked script.
 5. The progress report PDF and the "report is ready" email.
 
 ## Still open with the owner (not decided here)
