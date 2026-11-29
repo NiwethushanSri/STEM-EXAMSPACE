@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(51);
+select plan(52);
 select tests.assert_no_owner();
 
 -- ---------------------------------------------------------------------------------------------
@@ -119,6 +119,12 @@ update public.profiles set first_name = 'Ava', last_name = 'Alpha' where id = pg
 update public.profiles set first_name = 'Bea', last_name = 'Bravo' where id = pg_temp.uid('stuB');
 update public.profiles set first_name = 'Tia', last_name = 'Tango' where id = pg_temp.uid('stuT');
 update public.profiles set first_name = 'Eve', last_name = 'Echo' where id = pg_temp.uid('stuE');
+-- Distinct index numbers whose order differs from the order the students were made in (B before E).
+update public.student_details set index_number = 'SE-2099-9003' where profile_id = pg_temp.uid('stuA');
+update public.student_details set index_number = 'SE-2099-9002' where profile_id = pg_temp.uid('stuB');
+update public.student_details set index_number = 'SE-2099-9001' where profile_id = pg_temp.uid('stuE');
+update public.profiles set first_name = 'Mzqone', last_name = 'Markerone' where id = pg_temp.uid('marker');
+update public.profiles set first_name = 'Mzqtwo', last_name = 'Markertwo' where id = pg_temp.uid('marker2');
 update public.profiles set first_name = 'Pam', last_name = 'Parent' where id = pg_temp.uid('parA');
 insert into public.parent_children (parent_id, student_id) values
   (pg_temp.uid('parA'), pg_temp.uid('stuA')), (pg_temp.uid('parA'), pg_temp.uid('stuE')),
@@ -210,7 +216,7 @@ select is(array[pg_temp.keys(pg_temp.mine('stuA')), pg_temp.mine('stuA') -> 'chi
     pg_temp.mine('stuA') -> 'children' -> 0 ->> 'index_number',
     pg_temp.keys(pg_temp.mine('stuA') -> 'children' -> 0)],
   array['children,ok', 'Ava', pg_temp.uid('stuA')::text, '1',
-    (select d.index_number from public.student_details d where d.profile_id = pg_temp.uid('stuA')),
+    'SE-2099-9003',
     'first_name,index_number,student_id'],
   'my_children_for_student_and_parent: a student is given themself');
 select is(array[(select string_agg(e ->> 'first_name', ',' order by o) from jsonb_array_elements(pg_temp.mine('parA') -> 'children') with ordinality t(e, o)),
@@ -227,8 +233,7 @@ select is(pg_temp.mine('teacher'), '{"ok": false, "code": "forbidden"}'::jsonb, 
 insert into public.parent_children (parent_id, student_id) values (pg_temp.uid('parB'), pg_temp.uid('stuE'));
 update public.profiles set first_name = 'Bea' where id = pg_temp.uid('stuE');
 select is((select string_agg(e ->> 'index_number', ',' order by o) from jsonb_array_elements(pg_temp.mine('parB') -> 'children') with ordinality t(e, o)),
-  (select string_agg(d.index_number, ',' order by d.index_number) from public.student_details d
-   where d.profile_id in (pg_temp.uid('stuB'), pg_temp.uid('stuE'))),
+  'SE-2099-9001,SE-2099-9002',
   'my_children_for_student_and_parent: children with the same first name come by index number');
 delete from public.parent_children where parent_id = pg_temp.uid('parB') and student_id = pg_temp.uid('stuE');
 update public.profiles set first_name = 'Eve' where id = pg_temp.uid('stuE');
@@ -239,8 +244,10 @@ update public.profiles set first_name = 'Eve' where id = pg_temp.uid('stuE');
 insert into res values ('a_now', pg_temp.prog('stuA', 'stuA'));
 select is(array[pg_temp.keys(pg_temp.r('a_now')), pg_temp.keys(pg_temp.r('a_now') -> 'student'),
     pg_temp.r('a_now') -> 'student' ->> 'first_name', (pg_temp.r('a_now') ->> 'more'),
-    jsonb_array_length(pg_temp.r('a_now') -> 'points')::text],
-  array['more,ok,option_groups,points,series,student,topics', 'first_name,index_number,student_id', 'Ava', 'false', '7'],
+    jsonb_array_length(pg_temp.r('a_now') -> 'points')::text, pg_temp.r('a_now') -> 'student' ->> 'index_number',
+    pg_temp.r('a_now') -> 'student' ->> 'student_id'],
+  array['more,ok,option_groups,points,series,student,topics', 'first_name,index_number,student_id', 'Ava', 'false', '7',
+    'SE-2099-9003', pg_temp.uid('stuA')::text],
   'shape: the answer''s keys; the student; 7 points (4 history, sm, cor and pw)');
 select is(pg_temp.bookings_of(pg_temp.r('a_now')),
   array[pg_temp.k('h:1'), pg_temp.k('h:2'), pg_temp.k('h:3'), pg_temp.k('h:4'), pg_temp.k('pw'), pg_temp.k('cor'), pg_temp.k('sm')],
@@ -421,9 +428,11 @@ with m as (
   insert into public.markings (unit_id, kind, marker_id, status, rev, total, lead_note, sent_back_note, submitted_at)
   values (pg_temp.k('uA'), 'second', pg_temp.uid('marker2'), 'submitted', 4, 12, 'LEAD-NOTE-TWO-zq', 'SENT-BACK-TWO-zq', now()) returning id)
 insert into kv select 'mk2', id from m;
-insert into public.marking_reviews (exam_id, unit_id, kind, marking_id, second_marking_id, state, outcome, reason, opened_at, closed_by, closed_at)
-values (pg_temp.exam_of(pg_temp.k('h:1')), pg_temp.k('uA'), 'difference', pg_temp.k('mk1'), pg_temp.k('mk2'), 'closed', 'second_stands',
-  'REVIEW-REASON-zq', now(), pg_temp.uid('admin'), now());
+with m as (
+  insert into public.marking_reviews (exam_id, unit_id, kind, marking_id, second_marking_id, state, outcome, reason, opened_at, closed_by, closed_at)
+  values (pg_temp.exam_of(pg_temp.k('h:1')), pg_temp.k('uA'), 'difference', pg_temp.k('mk1'), pg_temp.k('mk2'), 'closed', 'second_stands',
+    'REVIEW-REASON-zq', now(), pg_temp.uid('admin'), now()) returning id)
+insert into kv select 'review', id from m;
 insert into res values ('leak_prog', pg_temp.prog('stuA', 'stuA'));
 insert into res values ('leak_par', pg_temp.prog('parA', 'stuA'));
 insert into res values ('leak_extras', pg_temp.extras('stuA', pg_temp.k('h:1')));
@@ -436,12 +445,22 @@ select is(array[(pg_temp.r('leak_prog')::text ~* '(marker|lead_note|sent_back|re
     (pg_temp.r('leak_prog')::text ~ '"mark"')::text],
   array['false', 'false', 'false', 'false', 'true', 'true'],
   'no_marker_or_note_anywhere: no key or value naming a marker, lead_note, sent_back_note, a review or a note, in any answer (with such notes on A''s piece)');
+-- No value naming a marker or the staff behind the marking: their ids, names, the markings' and the review's ids.
+select is((select coalesce(array_agg(n order by n), '{}') from (
+    select x.v as n from (
+      select pg_temp.uid('marker')::text as v union all select pg_temp.uid('marker2')::text
+      union all select pg_temp.uid('admin')::text union all select pg_temp.k('mk1')::text union all select pg_temp.k('mk2')::text
+      union all select pg_temp.k('review')::text union all select pg_temp.k('uA')::text
+      union all select 'Mzqone' union all select 'Mzqtwo' union all select 'Markerone' union all select 'Markertwo') x
+    where position(x.v in pg_temp.r('leak_prog')::text || pg_temp.r('leak_par')::text || pg_temp.r('leak_extras')::text
+      || pg_temp.r('leak_children')::text) > 0) y),
+  '{}'::text[], 'no_marker_or_note_anywhere: no marker, marking, review or admin id or name appears as a value in any answer');
 -- Everything that names a candidate other than A: other students' ids, bookings, index numbers and names.
 select is((select coalesce(array_agg(n order by n), '{}') from (
     select x.v as n from (
       select b.id::text as v from public.bookings b where b.student_id <> pg_temp.uid('stuA')
       union all select b.student_id::text from public.bookings b where b.student_id <> pg_temp.uid('stuA')
-      union all select d.index_number from public.student_details d where d.profile_id <> pg_temp.uid('stuA')
+      union all select d.index_number from public.student_details d where d.profile_id not in (pg_temp.uid('stuA'), pg_temp.uid('stuE'))
       union all select 'Bea' union all select 'Bravo' union all select 'Quarterfield' union all select 'Wilhelmina'
       union all select 'Tia') x
     where x.v is not null and position(x.v in pg_temp.r('leak_prog')::text || pg_temp.r('leak_extras')::text || pg_temp.r('leak_children')::text) > 0) y),
