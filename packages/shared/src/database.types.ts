@@ -2710,7 +2710,16 @@ isOneToOne: false
 "money_totals":
 { Args: { "p_from": string,"p_to": string }; Returns: Json
                            },
+"my_children":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"my_progress":
+{ Args: { "p_student": string }; Returns: Json
+                           },
 "my_result":
+{ Args: { "p_booking": string }; Returns: Json
+                           },
+"my_result_extras":
 { Args: { "p_booking": string }; Returns: Json
                            },
 "my_results":
@@ -2823,6 +2832,9 @@ isOneToOne: false
                            },
 "processing_job_heartbeat":
 { Args: { "p_attempt": number,"p_job": number,"p_now"?: string,"p_worker": string }; Returns: boolean
+                           },
+"progress_points":
+{ Args: { "p_booking"?: string,"p_student": string }; Returns: Json
                            },
 "purge_student_residue":
 { Args: { "p_user": string }; Returns: undefined
