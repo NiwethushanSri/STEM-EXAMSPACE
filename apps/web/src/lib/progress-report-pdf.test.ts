@@ -1,10 +1,10 @@
 import { FORECAST_LABEL, buildLines, levelLabel } from "@stem/shared";
-import { PDFDocument } from "pdf-lib";
+import { PDFArray, PDFDocument, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadFonts } from "@/lib/document-fonts";
 import { CONTENT, PAGE, SIZE } from "@/lib/document-style";
 import type { Note } from "@/lib/notes";
-import { fetchFromPublic, joined, readBack, type DrawnText, type ReadBack } from "@/lib/pdf-test-support";
+import { brandFontFile, fetchFromPublic, joined, readBack, type DrawnText, type ReadBack } from "@/lib/pdf-test-support";
 import type { ProgressData } from "@/lib/progress-data";
 import { UNREADABLE_NOTE, buildProgressReport, progressReportFileName } from "@/lib/progress-report-pdf";
 import { BREAKS_RESULTS, FULL_NEW_RESULTS, HARD_LINK, HARD_NAME, SAMPLE_NOW, breaksCase, emptyCase, fullCase, hardCase } from "@/lib/progress-report-fixtures";
@@ -349,7 +349,7 @@ describe("the brand font (Task 12f)", () => {
     expect(text[betweenDigits].codePointAt(0)).toBe(0x2d);
     expect([text[betweenDigits - 1], text[betweenDigits + 1]]).toEqual(["6", "0"]);
     // The same glyph as the hyphen after "SE" (the font's contextual alternates would have drawn a minus there)...
-    expect(glyphs[betweenDigits]).toEqual(glyphs[afterLetter]);
+    expect([glyphs[betweenDigits].font, glyphs[betweenDigits].id]).toEqual([glyphs[afterLetter].font, glyphs[afterLetter].id]);
     // ...and it is the font's hyphen, by its width, not its minus sign.
     type Fontkit = typeof import("@pdf-lib/fontkit");
     const fontkit = ((await import("@pdf-lib/fontkit")) as unknown as { default: Fontkit }).default;
@@ -363,7 +363,10 @@ describe("the brand font (Task 12f)", () => {
     const build = await freshBuilder();
     const asked: string[] = [];
     vi.stubGlobal("fetch", fetchNoting(asked, false));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const read = await readBack(await build({ data: hardCase(), now: SAMPLE_NOW }));
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
     expect(asked.some((url) => url.startsWith("/fonts/"))).toBe(true);
     expect(read.fonts).toEqual(["Helvetica", "Helvetica-Bold"]);
     expect(read.imagesPerPage[0]).toBe(1);
@@ -408,5 +411,100 @@ describe("the brand font (Task 12f)", () => {
     // At title size it would have wrapped to "Grade" over the grade; a size down it is one line.
     const figure = read.texts.filter((t) => t.page < firstLinePage && t.size >= SIZE.heading && [`Grade ${grade}`, "Grade", grade].includes(t.text));
     expect(figure.map((t) => [t.text, t.size])).toEqual([[`Grade ${grade}`, SIZE.heading]]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Task 12k: kerning in the brand font, and a document-sized logo.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** How wide a piece's glyphs are without the kerning between them: their /W widths added up. */
+const plainWidth = (t: DrawnText) => t.glyphs!.reduce((sum, g) => sum + (g.width * t.size) / 1000, 0);
+
+/** The text drawn on a PDF's pages, as written in its content streams. */
+async function contentStreams(bytes: Uint8Array): Promise<string> {
+  const doc = await PDFDocument.load(bytes);
+  return doc
+    .getPages()
+    .flatMap((page) => {
+      const contents = page.node.Contents();
+      return contents instanceof PDFArray ? contents.asArray().map((ref) => doc.context.lookup(ref)) : [contents];
+    })
+    .map((part) => (part instanceof PDFRawStream ? Buffer.from(decodePDFRawStream(part).decode()).toString("latin1") : ""))
+    .join("\n");
+}
+
+describe("kerning and the document logo (Task 12k)", () => {
+  it("kerned_drawing: in the hard case, a bold 'y,' is drawn with its comma where the font's kerning puts it", async () => {
+    const read = await report(hardCase());
+    const piece = read.texts.find((t) => t.bold && t.text.includes("y,"));
+    expect(piece, "a bold 'y,'").toBeDefined();
+    const chars = Array.from(piece!.text);
+    expect(piece!.glyphs).toHaveLength(chars.length);
+    const y = chars.findIndex((ch, i) => ch === "y" && chars[i + 1] === ",");
+    const bold = await brandFontFile("latin", 700);
+    const { glyphs, positions } = bold.layout("y,", { calt: false });
+    const kerned = (positions[0].xAdvance * piece!.size) / bold.unitsPerEm;
+    expect(kerned).toBeLessThan((glyphs[0].advanceWidth * piece!.size) / bold.unitsPerEm);
+    expect(Math.abs(piece!.glyphs![y + 1].x - piece!.glyphs![y].x - kerned)).toBeLessThanOrEqual(0.05);
+  });
+
+  it("kerned_text_rejoins: 'Topics to revise' and 'Combined Science Trilogy, Higher Tier' each read back as one piece, drawn kerned", async () => {
+    const fonts = await loadFonts(await PDFDocument.create());
+    const topics = (await report(fullCase())).texts.find((t) => t.text === "Topics to revise" && t.size === SIZE.heading);
+    const trilogy = (await report(hardCase())).texts.find((t) => t.bold && t.text.startsWith("Combined Science Trilogy, Higher Tier"));
+    for (const [name, piece] of [["Topics to revise", topics], ["Trilogy", trilogy]] as const) {
+      expect(piece, name).toBeDefined();
+      // As wide as the font measures it, which is its kerned width: narrower than its glyphs side by side.
+      expect(piece!.width, name).toBeCloseTo(fonts.bold.widthOfTextAtSize(piece!.text, piece!.size), 3);
+      expect(piece!.width, name).toBeLessThan(plainWidth(piece!) - 0.1);
+    }
+  });
+
+  it("right_aligned_kerned: right-aligned dates and page numbers with kerned pairs end at their right edge", async () => {
+    const fonts = await loadFonts(await PDFDocument.create());
+    const read = await report(fullCase());
+    const caption = fonts.regular.overhang * SIZE.caption;
+    // The footer's page numbers end short of the margin by the font's overhang; the summary cards' dates end there too,
+    // in from the card's edge by its padding (14 pt).
+    const firstLinePage = read.texts.find((t) => t.size === SIZE.title && t.text === LINES[0])!.page;
+    const pageNumbers = read.texts.filter((t) => /^Page \d+ of \d+$/.test(t.text));
+    const dates = read.texts.filter((t) => t.page < firstLinePage && t.size === SIZE.caption && /^\d+\s\w+\s\d{4}$/.test(t.text) && t.x > CONTENT.left + 300);
+    expect(pageNumbers.length).toBe(read.pageCount);
+    expect(dates.length).toBe(LINES.length);
+    for (const [pieces, edge] of [[pageNumbers, CONTENT.right - caption], [dates, CONTENT.right - 14 - caption]] as const) {
+      for (const t of pieces) expect(Math.abs(t.x + t.width - edge), t.text).toBeLessThanOrEqual(0.05);
+      // Drawn kerned: narrower than their glyphs side by side.
+      expect(pieces.filter((t) => t.width < plainWidth(t) - 0.05).length).toBeGreaterThan(0);
+    }
+  });
+
+  it("fallback_unkerned: with no font file to be had, the report is made in Helvetica, drawn unkerned as before, and the console says so once", async () => {
+    const build = await freshBuilder();
+    vi.stubGlobal("fetch", fetchNoting([], false));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const bytes = await build({ data: hardCase(), now: SAMPLE_NOW });
+    expect(warn.mock.calls).toEqual([["The brand font could not be loaded, so this document uses Helvetica."]]);
+    warn.mockRestore();
+    const read = await readBack(bytes);
+    expect(read.fonts).toEqual(["Helvetica", "Helvetica-Bold"]);
+    // Each string is shown whole with Tj, as before: no kerning (TJ) and no raised marks (Ts).
+    const content = await contentStreams(bytes);
+    expect(content).toMatch(/> Tj/);
+    expect(content).not.toMatch(/\] TJ|Ts\b/);
+    expect(read.texts.every((t) => t.glyphs === undefined)).toBe(true);
+    expect(joined(read.texts)).toContain("?ucja’s “best” paper yet – keep going…");
+  });
+
+  it("document_logo: the report's logo is the document copy, 500 to 700 pixels wide", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", fetchNoting(asked));
+    const read = await report(fullCase());
+    expect(asked).toContain("/images/stem-examspace-logo-document.png");
+    expect(asked).not.toContain("/images/stem-examspace-logo.png");
+    expect(read.images).toHaveLength(1);
+    expect(read.images[0].page).toBe(1);
+    expect(read.images[0].pixelWidth).toBeGreaterThanOrEqual(500);
+    expect(read.images[0].pixelWidth).toBeLessThanOrEqual(700);
   });
 });
