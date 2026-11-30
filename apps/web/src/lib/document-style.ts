@@ -23,7 +23,7 @@
  */
 
 import { LineCapStyle, PDFDocument, rgb, type PDFImage, type PDFPage, type RGB } from "pdf-lib";
-import { loadFonts, type DocumentFont, type DocumentFonts } from "@/lib/document-fonts";
+import { fetchSiteFile, loadFonts, type DocumentFont, type DocumentFonts } from "@/lib/document-fonts";
 
 const hex = (value: string): RGB =>
   rgb(parseInt(value.slice(1, 3), 16) / 255, parseInt(value.slice(3, 5), 16) / 255, parseInt(value.slice(5, 7), 16) / 255);
@@ -584,20 +584,18 @@ export class DocumentWriter {
 // The logo, the header and the footer
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The documents' copy of the logo, as the site serves it (apps/web/public), made once from the site's logo (R39): cropped
- * to the mark (its white margin trimmed, so the mark lines up with the text), 541 pixels wide (over 300 dpi at the size it
- * is drawn), its near-white speckle made white and each colour within one level of the original, so that it compresses.
- * The site's own file has nearly four times the pixels and was nine-tenths of every document's size. */
+/** The documents' copy of the logo, as the site serves it (apps/web/public), made once from the site's logo (R39, R40):
+ * cropped to the mark (its white margin trimmed, so the mark lines up with the text) and resized to 541 pixels wide (over
+ * 300 dpi at the size it is drawn), its colours exactly as they are. The site's own file has nearly four times the pixels. */
 export const LOGO_URL = "/images/stem-examspace-logo-document.png";
 /** How tall the mark is drawn. */
 const LOGO_HEIGHT = 42;
 
-/** The logo, fetched from the site and embedded; null when it cannot be had (the header then sets the name in type). */
+/** The logo, fetched from the site (given up after 15 s, as the font files are) and embedded; null when it cannot be had
+ * (the header then sets the name in type). */
 export async function embedLogo(doc: PDFDocument): Promise<PDFImage | null> {
   try {
-    const response = await fetch(LOGO_URL);
-    if (!response.ok) throw new Error(`the logo answered ${response.status}`);
-    return await doc.embedPng(new Uint8Array(await response.arrayBuffer()));
+    return await doc.embedPng(await fetchSiteFile(LOGO_URL));
   } catch {
     // A trace that the logo was not used, and nothing else.
     console.warn("The logo could not be loaded, so this document sets the name in type.");

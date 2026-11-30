@@ -320,6 +320,35 @@ describe("drawDocumentHeader", () => {
     expect(plain.imagesPerPage).toEqual([0]);
     expect(plain.texts.map((t) => t.text)).toEqual(["Stem Examspace", "Progress report"]);
   });
+
+  it("logo_fetch_times_out: a logo that never comes is given up after 15 s, and the header sets the name in type", async () => {
+    const w = await DocumentWriter.create("Test");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let logo;
+    try {
+      vi.stubGlobal("fetch", () => new Promise<Response>(() => {}));
+      let given = false;
+      const loading = embedLogo(w.doc).then((l) => {
+        given = true;
+        return l;
+      });
+      await vi.advanceTimersByTimeAsync(14_900);
+      expect(given).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
+      logo = await loading;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(logo).toBeNull();
+    // One warning, with nothing in it but what happened.
+    expect(warn.mock.calls).toEqual([["The logo could not be loaded, so this document sets the name in type."]]);
+    warn.mockRestore();
+    drawDocumentHeader(w, { logo, title: "Progress report", lines: [] });
+    const read = await readBack(await w.doc.save());
+    expect(read.imagesPerPage).toEqual([0]);
+    expect(read.texts.map((t) => t.text)).toEqual(["Stem Examspace", "Progress report"]);
+  });
 });
 
 /** Fills the page down to `room` points above the content's foot, with a block that says "Filler". */
