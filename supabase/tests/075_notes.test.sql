@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(36);
 select tests.assert_no_owner();
 
 -- ---------------------------------------------------------------------------------------------
@@ -461,6 +461,26 @@ select is(array[pg_temp.bodies(pg_temp.r('wb_before') -> 'par'), pg_temp.bodies(
   array['Physics note on B|Solid', 'Solid', 'ok', 'Physics note on B', '', 'not_found', 'Physics note on B', 'Physics note on B|Solid',
     'forbidden', 'invalid_input', 'ok', 'ok', 'Physics note on B|Solid', 'Solid'],
   'withdrawn_and_hidden_notes_leave_family_views: a note on a result leaves every view but the admin''s while the result is withdrawn and returns with it, and no note can be written on a withdrawn result');
+
+-- ---------------------------------------------------------------------------------------------
+-- edit_needs_the_right_to_write_still: an author who may no longer write on the note's child, subject and level cannot edit.
+-- ---------------------------------------------------------------------------------------------
+insert into res values ('r_before', jsonb_build_object('t', pg_temp.ne('tutor2', pg_temp.nid('w_t2_B'), 'Edited while linked'), 'm', pg_temp.ne('tM', pg_temp.nid('w_tM'), 'Edited while teaching')));
+delete from public.tutor_students where tutor_id = pg_temp.uid('tutor2') and student_id = pg_temp.uid('stuB');
+insert into res values ('r_tutor', jsonb_build_object('edit', pg_temp.ne('tutor2', pg_temp.nid('w_t2_B'), 'Edited after unlinking'),
+  'withdraw', pg_temp.nwd('tutor2', pg_temp.nid('w_t2_B'))));
+select is(array[pg_temp.code(pg_temp.r('r_before') -> 't'), pg_temp.code(pg_temp.r('r_tutor') -> 'edit'), pg_temp.code(pg_temp.r('r_tutor') -> 'withdraw'),
+    (select string_agg(v.body, '|' order by v.version) from public.note_versions v where v.note_id = pg_temp.nid('w_t2_B')),
+    (select (n.withdrawn_at is not null)::text from public.notes n where n.id = pg_temp.nid('w_t2_B'))],
+  array['ok', 'not_found', 'ok', 'Physics note on B|Edited while linked', 'true'],
+  'edit_needs_the_right_to_write_still: a tutor whose link to the child was removed cannot edit (no new version), but can still withdraw');
+delete from public.teacher_subjects where teacher_id = pg_temp.uid('tM') and subject_id = 1;
+insert into res values ('r_teacher', jsonb_build_object('edit', pg_temp.ne('tM', pg_temp.nid('w_tM'), 'Edited after leaving the subject')));
+select is(array[pg_temp.code(pg_temp.r('r_before') -> 'm'), pg_temp.code(pg_temp.r('r_teacher') -> 'edit'),
+    (select count(*)::text from public.note_versions v where v.note_id = pg_temp.nid('w_tM')),
+    (select v.body from public.note_versions v where v.note_id = pg_temp.nid('w_tM') order by v.version desc limit 1)],
+  array['ok', 'not_found', '4', 'Edited while teaching'],
+  'edit_needs_the_right_to_write_still: a teacher who no longer teaches the subject cannot edit (no new version)');
 
 select * from finish();
 rollback;

@@ -12,7 +12,9 @@
 -- included. A note on a result (p_booking) must be on the child's published result of that subject and level, else
 -- invalid_input. The text is trimmed of spaces, tabs, CR and LF at both ends and stored trimmed; it must then be 1 to
 -- 1,000 characters (code points), else invalid_input. HTML is stored as written; the pages show it as text.
--- Changes: note_edit and note_withdraw are for the note's author only, while it is neither withdrawn nor hidden; anyone else,
+-- Changes: note_edit and note_withdraw are for the note's author only, while it is neither withdrawn nor hidden; note_edit
+-- also needs the author to still have the right to write on that child, subject and level (note_may_write, as note_write
+-- applies it), while note_withdraw never re-checks it (it only removes text); anyone else,
 -- and a note that is withdrawn, hidden or missing, answers not_found. note_hide is for owners and admins (forbidden to anyone
 -- else, checked first), takes a reason through script_resolution_reason (3 to 300 characters, else reason_required) and
 -- answers not_found for a missing note and conflict for one already hidden. Each write is audited in the same transaction
@@ -389,7 +391,8 @@ begin
   where n.id = p_note and n.author_id = v_actor and n.withdrawn_at is null and n.hidden_at is null
     and exists (select 1 from public.profiles p where p.id = v_actor and p.status = 'active' and p.role in ('teacher', 'tutor'))
   for update;
-  if not found then
+  -- The author must still have the right to write on this child, subject and level (the test note_write applies).
+  if not found or not public.note_may_write(v_note.student_id, v_note.subject_id, v_note.level) then
     return jsonb_build_object('ok', false, 'code', 'not_found');
   end if;
   v_body := public.note_body(p_body);
