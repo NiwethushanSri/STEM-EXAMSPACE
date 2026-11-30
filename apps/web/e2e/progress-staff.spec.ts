@@ -227,6 +227,86 @@ test("a student or a parent is sent away from the staff pages", async ({ page })
   await expect(page).toHaveURL(/\/student$/);
 });
 
+// Notes (Phase 4B Task 10): who may write one, the live count, a failed write that keeps the text, and the limit counted in
+// characters (an emoji is one).
+test("a teacher writes a note on the line page: a failed write keeps the text, 1,000 emoji are accepted", async ({ page }) => {
+  await signIn(page, teacher, /\/teacher$/);
+  await page.goto(`/staff/students/${h.first.account.id}/${h.mathsId}/gcse`);
+  await expect(page.getByRole("heading", { name: "Write a note" })).toBeVisible();
+  const box = page.getByTestId("note-input");
+  const count = page.getByTestId("note-count");
+
+  // 1,001 characters: refused, and what was typed stays.
+  await box.fill("a".repeat(1001));
+  await expect(count).toHaveText("1,001 / 1,000");
+  await page.getByRole("button", { name: "Save note" }).click();
+  await expect(page.getByTestId("note-error")).toHaveText("Write a note of 1 to 1,000 characters.");
+  await expect(box).toHaveValue("a".repeat(1001));
+  await expect(page.getByTestId("note")).toHaveCount(0);
+
+  // Spaces, tabs and line breaks at the ends are not counted; no-break spaces are.
+  await box.fill(`\t \r\n${"😀".repeat(1000)}\n `);
+  await expect(count).toHaveText("1,000 / 1,000");
+  await box.fill(` ${"😀".repeat(1000)}`);
+  await expect(count).toHaveText("1,001 / 1,000");
+  await box.fill("😀".repeat(1001));
+  await page.getByRole("button", { name: "Save note" }).click();
+  await expect(page.getByTestId("note-error")).toBeVisible();
+
+  // 1,000 emoji: saved whole.
+  await box.fill("😀".repeat(1000));
+  await page.getByRole("button", { name: "Save note" }).click();
+  const note = page.getByTestId("note");
+  await expect(note).toHaveCount(1);
+  await expect(note.getByTestId("note-body")).toHaveText("😀".repeat(1000));
+  await expect(box).toHaveValue("");
+  await expect(note.getByRole("button", { name: "Edit" })).toBeVisible();
+  await noSidewaysScroll(page, "a staff line page with a note", WIDTHS);
+
+  // The note is on the line, not on the result page of either exam.
+  await page.goto(`/staff/results/${latestMaths}`);
+  await expect(page.getByTestId("note")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Write a note" })).toBeVisible();
+});
+
+test("the tutor may write on the child's Physics line, and an admin reads notes but cannot write one", async ({ page }) => {
+  await signIn(page, tutor, /\/tutor$/);
+  await page.goto(`/staff/students/${h.first.account.id}/${h.physicsId}/gcse`);
+  await expect(page.getByRole("heading", { name: "Write a note" })).toBeVisible();
+  await page.getByTestId("note-input").fill("Keep going with Waves.");
+  await page.getByRole("button", { name: "Save note" }).click();
+  const note = page.getByTestId("note");
+  await expect(note).toHaveCount(1);
+  await expect(note.getByTestId("note-signature")).toContainText(", tutor");
+  await expect(note.getByRole("button", { name: "Withdraw note" })).toBeVisible();
+
+  // The admin sees it with Hide note and nothing else.
+  await page.context().clearCookies();
+  await signIn(page, h.admin, /\/admin$/);
+  await page.goto(`/staff/students/${h.first.account.id}/${h.physicsId}/gcse`);
+  const seen = page.getByTestId("note").filter({ hasText: "Keep going with Waves." });
+  await expect(seen).toHaveCount(1);
+  await expect(seen.getByRole("button", { name: "Hide note" })).toBeVisible();
+  await expect(seen.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  await expect(seen.getByRole("button", { name: "Withdraw note" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Write a note" })).toHaveCount(0);
+
+  // The tutor withdraws it: the admin still reads it, labelled, with no Hide note.
+  await page.context().clearCookies();
+  await signIn(page, tutor, /\/tutor$/);
+  await page.goto(`/staff/students/${h.first.account.id}/${h.physicsId}/gcse`);
+  const mine = page.getByTestId("note").filter({ hasText: "Keep going with Waves." });
+  await mine.getByRole("button", { name: "Withdraw note" }).click();
+  await mine.getByRole("button", { name: "Yes, withdraw it" }).click();
+  await expect(page.getByTestId("note")).toHaveCount(0);
+  await page.context().clearCookies();
+  await signIn(page, h.admin, /\/admin$/);
+  await page.goto(`/staff/students/${h.first.account.id}/${h.physicsId}/gcse`);
+  const gone = page.getByTestId("note").filter({ hasText: "Keep going with Waves." });
+  await expect(gone.getByTestId("note-withdrawn")).toHaveText("Withdrawn by the writer");
+  await expect(gone.getByRole("button")).toHaveCount(0);
+});
+
 test("no response on these pages carries a fee, a re-mark or a marker's name", async () => {
   const markers = [...h.first.physics, ...h.first.maths].flatMap((e) => e.markers.map((m) => m.email));
   const secrets = [LEAD_NOTE, REASON, ...markers];

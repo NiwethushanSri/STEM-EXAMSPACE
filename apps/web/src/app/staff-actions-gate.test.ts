@@ -298,3 +298,28 @@ describe("the examiner demonstration pages (3B Task 13)", () => {
     expect(config.matcher.some((m) => m.startsWith("/examiner"))).toBe(false);
   });
 });
+
+describe("note actions (4B Task 10)", () => {
+  it("writing, editing and withdrawing are for teachers and tutors: everyone else is refused and nothing is touched", async () => {
+    const n = await import("./staff/notes-actions");
+    for (const role of ["admin", "owner", "corrector", "student", "parent"]) {
+      state.role = role;
+      await expect(n.writeNote({ studentId: UUID, subjectId: 1, level: "gcse", bookingId: null, body: "Well done." })).rejects.toThrow("NEXT_REDIRECT");
+      await expect(n.editNote(UUID, "Better.")).rejects.toThrow("NEXT_REDIRECT");
+      await expect(n.withdrawNote(UUID)).rejects.toThrow("NEXT_REDIRECT");
+    }
+    expect(state.calls).toHaveLength(15);
+    expect(state.calls.every((c) => c.join() === "teacher,tutor")).toBe(true);
+    expect(createClient).not.toHaveBeenCalled();
+  });
+  it("hiding is for admins and owners: a teacher, a tutor and the rest are refused and nothing is touched", async () => {
+    const n = await import("./staff/notes-actions");
+    for (const role of ["teacher", "tutor", "corrector", "student", "parent"]) {
+      state.role = role;
+      await expect(n.hideNote(UUID, "Wrong child")).rejects.toThrow("NEXT_REDIRECT");
+    }
+    expect(state.calls).toHaveLength(5);
+    expect(state.calls.every((c) => c.join() === "admin,owner")).toBe(true);
+    expect(createClient).not.toHaveBeenCalled();
+  });
+});

@@ -821,6 +821,7 @@ const notesMessages: Record<string, string> = {
   forbidden: "You can't write notes for this child on this subject.",
   not_found: "Not found. Refresh the page.",
   reason_required: "Give a reason of 3 to 300 characters.",
+  conflict: "This note is already hidden. Refresh the page.",
 };
 
 export function notesMessageFor(code: string | null | undefined): string {

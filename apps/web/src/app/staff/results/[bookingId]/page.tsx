@@ -2,10 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { topicScores } from "@stem/shared";
 import { ResultDetail, type ScriptForPage } from "@/components/results/ResultDetail";
+import { NoteComposer } from "@/components/progress/NoteComposer";
+import { NotesSection } from "@/components/progress/NotesList";
 import { StaffShell } from "@/components/progress/StaffShell";
-import { parseResultExtras } from "@/lib/progress-data";
 import { parseScript } from "@/lib/results-family";
-import { STAFF_PAGE_ROLES, isUuid, parseStaffResult, staffStudentHref } from "@/lib/staff-progress";
+import type { Note } from "@/lib/notes";
+import { STAFF_PAGE_ROLES, isUuid, parseStaffProgress, parseStaffResult, parseStaffResultExtras, staffStudentHref, type StaffViewer } from "@/lib/staff-progress";
 import { requireStaff } from "@/lib/staff-gate";
 import { createClient } from "@/lib/supabase/server";
 
@@ -38,6 +40,9 @@ async function Body({ params }: { params: Promise<{ bookingId: string }> }) {
   let scriptFailed = false;
   let scores: ReturnType<typeof topicScores> = [];
   let topicsFailed = false;
+  let notes: Note[] = [];
+  let viewer: StaffViewer | null = null;
+  let writeFor: { subjectId: number; level: string } | null = null;
   if (shown) {
     const s = await supabase.rpc("staff_result_script_get", { p_booking: bookingId });
     const parsed = s.error ? null : parseScript(s.data);
@@ -45,9 +50,19 @@ async function Body({ params }: { params: Promise<{ bookingId: string }> }) {
     // "not_available" is the answer for a result with no script to show; anything else is a read that failed.
     else scriptFailed = !(parsed && parsed.code === "not_available");
     const x = await supabase.rpc("staff_result_extras", { p_booking: bookingId });
-    const extras = x.error ? null : parseResultExtras(x.data);
-    if (extras?.ok) scores = topicScores(extras.questions, extras.topics, extras.optionGroups);
-    else topicsFailed = true;
+    const extras = x.error ? null : parseStaffResultExtras(x.data);
+    if (extras?.ok) {
+      scores = topicScores(extras.questions, extras.topics, extras.optionGroups);
+      notes = extras.notes;
+      viewer = extras.viewer;
+    } else topicsFailed = true;
+    // A note is written on the result's subject and level, which the result does not carry: they are on its point.
+    if (viewer?.canWriteNotes) {
+      const p = await supabase.rpc("staff_progress", { p_student: got.studentId });
+      const progress = p.error ? null : parseStaffProgress(p.data);
+      const point = progress?.ok ? progress.data.points.find((q) => q.bookingId === bookingId) : undefined;
+      if (point?.level) writeFor = { subjectId: point.subjectId, level: point.level };
+    }
   }
 
   const name = `${got.result.firstName} ${got.lastName}`.trim();
@@ -57,7 +72,20 @@ async function Body({ params }: { params: Promise<{ bookingId: string }> }) {
         {`Back to ${name || "progress"}`}
       </Link>
       <div className="mt-4 space-y-6">
-        <ResultDetail result={got.result} script={script} forChild={false} viewer="staff" lastName={got.lastName} topicScores={scores} topicsFailed={topicsFailed} />
+        <ResultDetail
+          result={got.result}
+          script={script}
+          forChild={false}
+          viewer="staff"
+          lastName={got.lastName}
+          topicScores={scores}
+          topicsFailed={topicsFailed}
+          notesSection={
+            <NotesSection notes={notes} subjects={Object.fromEntries(notes.map((n) => [n.subjectId, got.result.subject ?? ""]))} role={viewer?.role}>
+              {writeFor && <NoteComposer studentId={got.studentId} subjectId={writeFor.subjectId} level={writeFor.level} bookingId={bookingId} />}
+            </NotesSection>
+          }
+        />
         {scriptFailed && (
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
             The script could not be loaded. Please try again.

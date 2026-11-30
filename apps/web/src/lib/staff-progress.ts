@@ -5,7 +5,7 @@
  * "forbidden") passes through by its code. */
 
 import { isExamLevel, type ExamLevel } from "@stem/shared";
-import { parseProgress, type ProgressData } from "@/lib/progress-data";
+import { parseProgress, parseResultExtras, type ProgressData, type ResultExtras } from "@/lib/progress-data";
 import { RESULT_STATUSES, parseMyResult, type MyResult, type ResultStatus, type Sitting } from "@/lib/results-family";
 
 type Obj = Record<string, unknown>;
@@ -44,13 +44,29 @@ export function parseStaffProgress(raw: unknown): { ok: true; data: StaffProgres
   const d = obj(raw);
   if (!d) return BAD;
   if (d.ok !== true) return refusal(d);
-  const got = parseProgress(raw);
+  const got = parseProgress(raw, true);
   if (!got.ok) return got;
   const lastName = obj(d.student)?.last_name;
   const v = obj(d.viewer);
   const role = STAFF_ROLES.find((r) => r === v?.role);
   if (typeof lastName !== "string" || !role || typeof v?.can_write_notes !== "boolean") return BAD;
   return { ok: true, data: { ...got.data, lastName, viewer: { role, canWriteNotes: v.can_write_notes } } };
+}
+
+export type StaffResultExtras = ResultExtras & { viewer: StaffViewer };
+
+/** staff_result_extras' answer: the questions, option groups and topics of one published result, with its notes (in their
+ * staff form) and who is looking. */
+export function parseStaffResultExtras(raw: unknown): ({ ok: true } & StaffResultExtras) | Refused {
+  const d = obj(raw);
+  if (!d) return BAD;
+  if (d.ok !== true) return refusal(d);
+  const got = parseResultExtras(raw, true);
+  if (!got.ok) return got;
+  const v = obj(d.viewer);
+  const role = STAFF_ROLES.find((r) => r === v?.role);
+  if (!role || typeof v?.can_write_notes !== "boolean") return BAD;
+  return { ...got, viewer: { role, canWriteNotes: v.can_write_notes } };
 }
 
 export type StaffResult = { result: MyResult; studentId: string; lastName: string };
