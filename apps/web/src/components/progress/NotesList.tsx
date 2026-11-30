@@ -126,7 +126,7 @@ export function NotesList({ notes, subjects, role }: { notes: Note[]; subjects: 
         return (
           <li key={n.noteId} data-testid="note" className={`rounded-lg border p-4 ${off ? "border-slate-200 bg-slate-50 text-slate-600" : "border-slate-200 bg-white"}`}>
             {n.withdrawn && <p data-testid="note-withdrawn" className="mb-1 text-sm font-medium text-slate-700">{WITHDRAWN_LABEL}</p>}
-            {n.hidden && <p data-testid="note-hidden" className="mb-1 text-sm font-medium text-slate-700">{hiddenLabel(n.hiddenReason)}</p>}
+            {n.hidden && <p data-testid="note-hidden" className="mb-1 break-words text-sm font-medium text-slate-700">{hiddenLabel(n.hiddenReason)}</p>}
             <p data-testid="note-body" className="whitespace-pre-line break-words text-sm text-slate-900">{n.body}</p>
             <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600">
               <span data-testid="note-signature">{signature({ authorName: n.authorName, authorRole: n.authorRole, subject: subjects[n.subjectId] ?? null })}</span>

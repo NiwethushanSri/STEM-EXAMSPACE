@@ -121,3 +121,13 @@ describe("parseStaffResultExtras", () => {
     expect(parseStaffResultExtras({ ok: false, code: "not_found" })).toEqual({ ok: false, code: "not_found" });
   });
 });
+
+describe("staff answers with a note of only Unicode spaces", () => {
+  const note = { note_id: "77777777-7777-4777-8777-777777777777", subject_id: 7, level: "gcse", booking_id: null, author_name: "Raj Patel", author_role: "teacher", body: "\u00a0\u00a0", created_at: "2026-11-26T10:00:00Z", updated_at: "2026-11-26T10:00:00Z", edited: false, mine: true };
+  it("still read, so the note can be withdrawn or hidden", () => {
+    const p = parseStaffProgress(progress({ notes: [note] }));
+    expect(p.ok && p.data.notes[0].body).toBe("\u00a0\u00a0");
+    const x = parseStaffResultExtras({ ok: true, questions: [], option_groups: [], topics: [], viewer: { role: "admin", can_write_notes: false }, notes: [{ ...note, hidden: false, withdrawn: false }] });
+    expect(x.ok && x.notes).toHaveLength(1);
+  });
+});
