@@ -246,7 +246,7 @@ select is(array[pg_temp.keys(pg_temp.r('a_now')), pg_temp.keys(pg_temp.r('a_now'
     pg_temp.r('a_now') -> 'student' ->> 'first_name', (pg_temp.r('a_now') ->> 'more'),
     jsonb_array_length(pg_temp.r('a_now') -> 'points')::text, pg_temp.r('a_now') -> 'student' ->> 'index_number',
     pg_temp.r('a_now') -> 'student' ->> 'student_id'],
-  array['more,ok,option_groups,points,series,student,topics', 'first_name,index_number,student_id', 'Ava', 'false', '7',
+  array['more,notes,ok,option_groups,points,series,student,topics', 'first_name,index_number,student_id', 'Ava', 'false', '7',
     'SE-2099-9003', pg_temp.uid('stuA')::text],
   'shape: the answer''s keys; the student; 7 points (4 history, sm, cor and pw)');
 select is(pg_temp.bookings_of(pg_temp.r('a_now')),
@@ -321,7 +321,7 @@ select is(array[jsonb_array_length(pg_temp.r('pw_none') -> 'points')::text, json
 -- While withdrawn, the extras of that booking are empty (as my_result answers it: being checked).
 insert into res values ('wdr2', pg_temp.as('admin', format('select public.results_withdraw(%L, %L)', pg_temp.k('pwx'), 'Checking again.')));
 select is(array[pg_temp.code(pg_temp.r('wdr2')), pg_temp.extras('stuA', pg_temp.k('pw'))::text],
-  array['ok', '{"ok": true, "topics": [], "questions": [], "option_groups": []}'],
+  array['ok', '{"ok": true, "notes": [], "topics": [], "questions": [], "option_groups": []}'],
   'published_only: a withdrawn result''s extras are empty');
 insert into res values ('prep_pw3', pg_temp.prep(pg_temp.k('pwx')));
 insert into res values ('pub_pw3', pg_temp.pub(pg_temp.k('pwx')));
@@ -366,7 +366,7 @@ select is(array[(select count(*) from jsonb_array_elements(pg_temp.pt(pg_temp.r(
     (pg_temp.pt(pg_temp.r('a_all'), pg_temp.k('cor')) -> 'questions')::text],
   array['0', 'null', 'null', 'null', 'null', 'null', '5', '[]'],
   'other_statuses_carry_no_marks: an incomplete result has no questions, total, percentage, grade or rank (the cohort is the exam''s, as my_result shows it)');
-select is(pg_temp.extras('stuA', pg_temp.k('cor')), '{"ok": true, "topics": [], "questions": [], "option_groups": []}'::jsonb,
+select is(pg_temp.extras('stuA', pg_temp.k('cor')), '{"ok": true, "notes": [], "topics": [], "questions": [], "option_groups": []}'::jsonb,
   'other_statuses_carry_no_marks: its extras are empty');
 
 -- ---------------------------------------------------------------------------------------------
@@ -408,7 +408,7 @@ select is(array[pg_temp.code(pg_temp.r('tag2')), pg_temp.code(pg_temp.r('retire'
 select is(array[pg_temp.extras('stuA', pg_temp.k('h:1')) -> 'topics' = pg_temp.r('topics_2') -> 'topics',
     jsonb_array_length(pg_temp.extras('stuA', pg_temp.k('h:1')) -> 'questions') = 6,
     pg_temp.extras('stuA', pg_temp.k('h:1')) -> 'questions' = pg_temp.pt(pg_temp.r('topics_2'), pg_temp.k('h:1')) -> 'questions',
-    pg_temp.keys(pg_temp.extras('stuA', pg_temp.k('h:1')))::text = 'ok,option_groups,questions,topics',
+    pg_temp.keys(pg_temp.extras('stuA', pg_temp.k('h:1')))::text = 'notes,ok,option_groups,questions,topics',
     jsonb_array_length(pg_temp.extras('stuA', pg_temp.k('h:1')) -> 'option_groups') = 1],
   array[true, true, true, true, true],
   'my_result_extras: the questions, option groups and topics of that one result (6 questions; one option group; its subject and level''s topics)');
@@ -437,14 +437,14 @@ insert into res values ('leak_prog', pg_temp.prog('stuA', 'stuA'));
 insert into res values ('leak_par', pg_temp.prog('parA', 'stuA'));
 insert into res values ('leak_extras', pg_temp.extras('stuA', pg_temp.k('h:1')));
 insert into res values ('leak_children', pg_temp.mine('parA'));
-select is(array[(pg_temp.r('leak_prog')::text ~* '(marker|lead_note|sent_back|review|note|audit|reason|zq)')::text,
-    (pg_temp.r('leak_par')::text ~* '(marker|lead_note|sent_back|review|note|audit|reason|zq)')::text,
-    (pg_temp.r('leak_extras')::text ~* '(marker|lead_note|sent_back|review|note|audit|reason|zq)')::text,
+select is(array[((pg_temp.r('leak_prog') - 'notes')::text ~* '(marker|lead_note|sent_back|review|note|audit|reason|zq)')::text,
+    ((pg_temp.r('leak_par') - 'notes')::text ~* '(marker|lead_note|sent_back|review|note|audit|reason|zq)')::text,
+    ((pg_temp.r('leak_extras') - 'notes')::text ~* '(marker|lead_note|sent_back|review|note|audit|reason|zq)')::text,
     (pg_temp.r('leak_children')::text ~* '(marker|lead_note|sent_back|review|note|audit|reason|zq)')::text,
     ((pg_temp.r('leak_prog') -> 'points' -> 0 ->> 'booking_id') = pg_temp.k('h:1')::text)::text,
     (pg_temp.r('leak_prog')::text ~ '"mark"')::text],
   array['false', 'false', 'false', 'false', 'true', 'true'],
-  'no_marker_or_note_anywhere: no key or value naming a marker, lead_note, sent_back_note, a review or a note, in any answer (with such notes on A''s piece)');
+  'no_marker_or_note_anywhere: no key or value naming a marker, lead_note, sent_back_note, a review or a note, in any answer, bar the notes list a family now gets (with such notes on A''s piece)');
 -- No value naming a marker or the staff behind the marking: their ids, names, the markings' and the review's ids.
 select is((select coalesce(array_agg(n order by n), '{}') from (
     select x.v as n from (

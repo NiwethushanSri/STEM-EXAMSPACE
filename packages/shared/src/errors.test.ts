@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminBookingMessageFor, alertMessageFor, allocationMessageFor, releaseBlockedMessage,attendanceMessageFor, bannedMessage, boundariesMessageFor, collectionMessageFor, bookingMessageFor, examMessageFor, exceptionMessageFor, markerMessageFor, markingMessageFor, markingScreenMessageFor, markingWorkMessageFor, messageFor, paymentMessageFor, publishFailedMessageFor, remarkLastDay, remarkMessageFor, resultsMessageFor, reviewMessageFor, scanMessageFor, scriptMessageFor, seriesMessageFor, standardMessageFor, structureMessageFor, topicsMessageFor, uploadMessageFor, type ErrorCode } from "./errors";
+import { adminBookingMessageFor, alertMessageFor, allocationMessageFor, releaseBlockedMessage,attendanceMessageFor, bannedMessage, boundariesMessageFor, collectionMessageFor, bookingMessageFor, examMessageFor, exceptionMessageFor, markerMessageFor, markingMessageFor, markingScreenMessageFor, markingWorkMessageFor, messageFor, notesMessageFor, paymentMessageFor, publishFailedMessageFor, remarkLastDay, remarkMessageFor, resultsMessageFor, reviewMessageFor, scanMessageFor, scriptMessageFor, seriesMessageFor, standardMessageFor, structureMessageFor, topicsMessageFor, uploadMessageFor, type ErrorCode } from "./errors";
 
 const table: Record<ErrorCode, string> = {
   email_in_use: "An account with this email already exists. Sign in or reset your password.",
@@ -647,5 +647,21 @@ describe("topicsMessageFor in the tagger (4B Task 3)", () => {
     expect(topicsMessageFor("retired_topic", "tags")).toBe("A retired topic can't be added to a question.");
     expect(topicsMessageFor("level_required", "tags")).toBe("Set this exam's level first.");
     expect(topicsMessageFor("nope", "tags")).toBe("Something went wrong. Please try again.");
+  });
+});
+
+describe("notesMessageFor (4B Task 9)", () => {
+  it("says what is wrong with a note", () => {
+    expect(notesMessageFor("invalid_input")).toBe("Write a note of 1 to 1,000 characters.");
+    expect(notesMessageFor("forbidden")).toBe("You can't write notes for this child on this subject.");
+    expect(notesMessageFor("not_found")).toBe("Not found. Refresh the page.");
+    expect(notesMessageFor("reason_required")).toBe("Give a reason of 3 to 300 characters.");
+  });
+  it("falls back to the generic message", () => {
+    expect(notesMessageFor("conflict")).toBe("Something went wrong. Please try again.");
+    expect(notesMessageFor("nope")).toBe("Something went wrong. Please try again.");
+    expect(notesMessageFor("toString")).toBe("Something went wrong. Please try again.");
+    expect(notesMessageFor(undefined)).toBe("Something went wrong. Please try again.");
+    expect(notesMessageFor(null)).toBe("Something went wrong. Please try again.");
   });
 });

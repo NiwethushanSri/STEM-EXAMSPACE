@@ -12,7 +12,9 @@
 // the student and the parents linked when it is sent, handed out as the families' notices are; it names the exam and
 // links to the results page, never a mark, grade or rank. A finished re-mark (4A migration 006) is told once per
 // booking in the same way, to the same people; it names the exam and links to the results page, never a mark, a
-// total or whether it changed.
+// total or whether it changed. A new note (4B migration 005) is told once per note to the student and the parents linked
+// when it is sent, handed out as the families' notices are; it names the writer and the subject and links to the
+// progress page, never the note's text.
 //
 // Rules:
 // - Without EMAIL_PROVIDER nothing is sent and nothing is claimed or marked, so turning email on later cannot
@@ -39,7 +41,8 @@ export type ScriptTemplate =
   | "script_marking_alert"
   | "script_marker_paused"
   | "results_published"
-  | "remark_done";
+  | "remark_done"
+  | "note_written";
 
 export interface Deps {
   env: (name: string) => string | undefined;
@@ -59,7 +62,8 @@ export interface Notice {
     | "marking_alert"
     | "marker_paused"
     | "results_published"
-    | "remark_done";
+    | "remark_done"
+    | "note_written";
   recipients: { profile_id: string; email: string; first_name: string | null }[];
   exam: string | null;
   script_number: string | null;
@@ -73,6 +77,10 @@ export interface Notice {
   count?: number | null;
   /** A marking alert's kind: picture_changed, picture_missing, name_visible, pages_set_aside or pages_changed. */
   alert_kind?: string | null;
+  /** A note_written notice's writer (as they were named when it was written), their role and the note's subject. */
+  author_name?: string | null;
+  author_role?: string | null;
+  subject?: string | null;
 }
 
 const TEMPLATES: Record<Notice["kind"], ScriptTemplate> = {
@@ -84,6 +92,7 @@ const TEMPLATES: Record<Notice["kind"], ScriptTemplate> = {
   marker_paused: "script_marker_paused",
   results_published: "results_published",
   remark_done: "remark_done",
+  note_written: "note_written",
 };
 
 /** Compares without leaking where the first difference is. */
@@ -111,6 +120,10 @@ export function dataFor(n: Notice, firstName: string | null): Record<string, str
   if (n.kind === "marker_paused") return { exam: n.exam ?? "" };
   // A results email, and a finished re-mark's, names the exam only: no mark, total, grade, rank, script or name.
   if (n.kind === "results_published" || n.kind === "remark_done") return { exam_title: n.exam ?? "" };
+  // A note's email names the writer and the subject only: never the note's text, a mark or the reader's name.
+  if (n.kind === "note_written") {
+    return { author_name: n.author_name ?? "", author_role: n.author_role ?? "", subject: n.subject ?? "" };
+  }
   const d: Record<string, string> = { exam: n.exam ?? "", script_number: n.script_number ?? "" };
   if (n.kind === "staff_alert") return { ...d, kind: n.exception_kind ?? "", count: String(n.count && n.count > 0 ? n.count : 1) };
   if (n.kind === "marking_alert") return { ...d, kind: n.alert_kind ?? "", count: String(n.count && n.count > 0 ? n.count : 1) };

@@ -811,3 +811,18 @@ export function topicsMessageFor(code: string | null | undefined, context: Topic
   if (code === "invalid_input" && context === "tags") return TAGS_INVALID;
   return code && Object.hasOwn(topicsMessages, code) ? topicsMessages[code] : messages.internal;
 }
+
+/** 4B Task 9: failure codes of the note functions (note_write, note_edit, note_withdraw, note_hide). invalid_input is a
+ * note that is not 1 to 1,000 characters after trimming (or a result that does not match its subject and level, which the
+ * page cannot offer); forbidden is a teacher or tutor who may not write for this child on this subject. not_found and
+ * reason_required read as seriesMessageFor's and remarkMessageFor's do. Anything else gets the generic message. */
+const notesMessages: Record<string, string> = {
+  invalid_input: "Write a note of 1 to 1,000 characters.",
+  forbidden: "You can't write notes for this child on this subject.",
+  not_found: "Not found. Refresh the page.",
+  reason_required: "Give a reason of 3 to 300 characters.",
+};
+
+export function notesMessageFor(code: string | null | undefined): string {
+  return code && Object.hasOwn(notesMessages, code) ? notesMessages[code] : messages.internal;
+}
