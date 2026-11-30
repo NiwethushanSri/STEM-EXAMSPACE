@@ -149,7 +149,7 @@ function ScriptsDashboardView({ d }: { d: ScriptsDashboard }) {
         {d.exams.length === 0 ? (
           <p className="text-sm text-slate-500">No exam has taken place in the last 14 days.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full text-left text-sm" data-testid="scripts-exams">
               <caption className="sr-only">Scripts expected and received per exam</caption>
               <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
@@ -246,7 +246,7 @@ function MarkingDashboardView({ d, now }: { d: MarkingDashboard; now: Date }) {
         {d.exams.length === 0 ? (
           <p className="text-sm text-slate-500">No exam is being marked or waiting for its marking to be approved, and no marking closed in the last 14 days.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full text-left text-sm" data-testid="marking-exams">
               <caption className="sr-only">Marking left, marked, checked and on hold per exam</caption>
               <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">

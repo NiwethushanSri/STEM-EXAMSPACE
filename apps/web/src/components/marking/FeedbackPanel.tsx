@@ -63,7 +63,7 @@ export function FeedbackPanel({ markingId }: { markingId: string }) {
       <h2 id={headingId} className="text-base font-semibold text-slate-900">
         {FEEDBACK_HEADING[f.use]}
       </h2>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 text-slate-600">
             <tr>
