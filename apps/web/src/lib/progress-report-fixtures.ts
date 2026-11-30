@@ -310,3 +310,61 @@ export function hardCase(): ProgressData {
     more: false,
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The page-break case.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const BREAKS_NOTE =
+  "This term has been a steady one. The working on longer calculations is clearer, and the units are right far more often " +
+  "than in the summer. The weak spot is still waves: questions that ask for a wave speed from a diagram lose marks when the " +
+  "wavelength is read from the wrong points, so it is worth practising that one skill on its own. Electricity has improved a " +
+  "great deal since the first mock, especially series and parallel circuits. Please keep using the revision cards for the " +
+  "required practicals, and bring any practice answers in so we can look at them together. Two short sessions a week before " +
+  "the next mock series would make a clear difference. The six-mark questions are the place to gain most: plan the answer in " +
+  "three or four points before writing, and check that each point answers the question asked.";
+
+/** A count of results that puts the "Notes" heading where, before fix round 1, it was left alone at a page foot. */
+export const BREAKS_RESULTS = 7;
+
+/**
+ * One GCSE Physics line with `results` results (topics tagged, the last one new), then a first note of about 830
+ * characters, a card taller than the old 160 pt keep but short enough never to be split, and a short note. With different
+ * counts the "Results" table, the "Notes" heading and the notes fall at different places down the page, near its foot
+ * among them: the tests try many counts, and the sample uses BREAKS_RESULTS.
+ */
+export function breaksCase(results = BREAKS_RESULTS): ProgressData {
+  const series = { id: "series-breaks", name: "Autumn mocks 2026", finishedAt: "2026-11-27T16:00:00.000Z" };
+  const marks = [38, 42, 45, 47, 50, 52, 54, 57, 59, 61, 63, 64];
+  const points = Array.from({ length: results }, (_, i) => {
+    const total = marks[i % marks.length];
+    const forces = Math.min(20, Math.round(total * 0.26));
+    const electricity = Math.min(16, Math.round(total * 0.2));
+    const waves = Math.min(16, Math.round(total * 0.17));
+    const energy = Math.min(16, Math.round(total * 0.21));
+    return result({
+      ...PHYSICS, level: "gcse", key: `brk-${i + 1}`, title: `Physics Higher Paper ${(i % 2) + 1}`,
+      date: new Date(Date.UTC(2026, 0, 9) + i * 14 * 86_400_000).toISOString().replace(/T.*/, "T09:00:00.000Z"),
+      sitting: i % 2 ? "home" : "centre", seriesId: i === results - 1 ? series.id : null, grades: GRADES_9_TO_1, grade: String(Math.min(9, 3 + Math.floor(total / 12))),
+      parts: [["t-forces", forces, 20], ["t-electricity", electricity, 16], ["t-waves", waves, 16], ["t-energy", energy, 16], ["t-particles", total - forces - electricity - waves - energy, 12]],
+    });
+  });
+  return {
+    student: { studentId: "student-noor", firstName: "Noor", indexNumber: "SE-2026-0077" },
+    points,
+    optionGroups: [],
+    topics: [
+      topic("t-forces", "Forces", 2, "gcse", 1),
+      topic("t-electricity", "Electricity", 2, "gcse", 2),
+      topic("t-waves", "Waves", 2, "gcse", 3),
+      topic("t-energy", "Energy", 2, "gcse", 4),
+      topic("t-particles", "Particle model", 2, "gcse", 5),
+    ],
+    series: [series],
+    notes: [
+      note({ noteId: "brk-long", subjectId: 2, level: "gcse", authorName: "Raj Patel", authorRole: "teacher", createdAt: "2026-11-28T09:00:00.000Z", body: BREAKS_NOTE }),
+      note({ noteId: "brk-short", subjectId: 2, level: "gcse", authorName: "Grace Okafor", authorRole: "tutor", createdAt: "2026-11-27T09:00:00.000Z", body: "Good session on circuits today." }),
+    ],
+    more: false,
+  };
+}

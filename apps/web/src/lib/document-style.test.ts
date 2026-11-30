@@ -4,12 +4,15 @@ import {
   CONTENT,
   DocumentWriter,
   SIZE,
+  SPACE,
   drawDocumentHeader,
   drawFooters,
   embedLogo,
+  lineHeight,
   loadFonts,
   londonDate,
   londonDay,
+  spacer,
   wrapText,
 } from "@/lib/document-style";
 import { fetchFromPublic, joined, readBack } from "@/lib/pdf-test-support";
@@ -42,6 +45,20 @@ describe("wrapText", () => {
     expect(lines[0]).toBe("See");
     // The pieces of the word, in order, then "today" (on the last piece's line when it fits there).
     expect(lines.slice(1).join("").replace(/ ?today$/, "")).toBe(word);
+  });
+
+  it("breaks a word longer than the line after a hyphen or a slash when there is one, else between letters", async () => {
+    const { bold } = await fonts();
+    const name = "Featherstonehaugh-Wolfeschlegelsteinhausenbergerdorff";
+    const width = bold.widthOfTextAtSize(name, 13) - 2;
+    expect(wrapText(name, bold, 13, width)).toEqual(["Featherstonehaugh-", "Wolfeschlegelsteinhausenbergerdorff"]);
+    const { regular } = await fonts();
+    const link = "https://example.org/revision/physics-paper-2";
+    for (const line of wrapText(link, regular, 10, 90)) {
+      expect(regular.widthOfTextAtSize(line, 10)).toBeLessThanOrEqual(90);
+      expect(line === "https://example.org/" || /[-/]$/.test(line) || link.endsWith(line), line).toBe(true);
+    }
+    expect(wrapText(link, regular, 10, 90).join("")).toBe(link);
   });
 
   it("keeps the writer's line breaks and blank lines, and makes runs of space one", async () => {
@@ -158,5 +175,125 @@ describe("drawDocumentHeader", () => {
     const plain = await readBack(await bare.doc.save());
     expect(plain.imagesPerPage).toEqual([0]);
     expect(plain.texts.map((t) => t.text)).toEqual(["Stem Examspace", "Progress report"]);
+  });
+});
+
+/** Fills the page down to `room` points above the content's foot, with a block that says "Filler". */
+function fillTo(w: DocumentWriter, room: number): void {
+  w.place([{ height: w.room - room, draw: (page, left, top) => void page.drawText("Filler", { x: left, y: top - 10, size: 8, font: w.fonts.regular }) }]);
+}
+
+/** Room for a section heading's gap, its line and the space under it. */
+const HEADING = SPACE.section + lineHeight(SIZE.heading) + SPACE.underHeading;
+const numbered = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix} ${i + 1}`).join("\n");
+
+describe("page breaks (fix round 1)", () => {
+  it("a gap at the foot of a page and then a page break make one new page, not two", async () => {
+    const w = await DocumentWriter.create("Test");
+    fillTo(w, 8);
+    w.gap(10);
+    w.pageBreak();
+    w.pageBreak();
+    w.paragraph("Next");
+    const read = await readBack(await w.doc.save());
+    expect(read.pageCount).toBe(2);
+    expect(read.texts.find((t) => t.text === "Next")?.page).toBe(2);
+  });
+
+  it("a gap at the foot with nothing after it leaves no empty page", async () => {
+    const w = await DocumentWriter.create("Test");
+    fillTo(w, 8);
+    w.gap(10);
+    w.gap(SPACE.section);
+    expect((await readBack(await w.doc.save())).pageCount).toBe(1);
+  });
+
+  it("a running head opens every page a section runs on to, and only those", async () => {
+    const w = await DocumentWriter.create("Test");
+    w.paragraph("Before");
+    w.setRunningHead([...w.text("Section (continued)", CONTENT.width, { size: SIZE.heading, bold: true }), spacer(10)]);
+    w.paragraph(numbered("Line", 120));
+    const read = await readBack(await w.doc.save());
+    expect(read.pageCount).toBe(3);
+    expect(read.texts.filter((t) => t.page === 1)[0].text).toBe("Before");
+    for (const page of [2, 3]) {
+      const onPage = read.texts.filter((t) => t.page === page);
+      expect(onPage[0].text).toBe("Section (continued)");
+      expect(onPage[1].text).toMatch(/^Line \d+$/);
+    }
+    expect(read.texts.filter((t) => t.text.startsWith("Line ")).map((t) => t.text)).toEqual(numbered("Line", 120).split("\n"));
+  });
+});
+
+describe("keeping things together (fix round 1)", () => {
+  it("a heading stays with the whole of a first card that is never split", async () => {
+    const w = await DocumentWriter.create("Test");
+    const card = w.text(numbered("Note line", 12), w.cardInnerWidth());
+    expect(w.cardLead(card)).toBe(w.cardHeight(card));
+    // Room for the heading and 170 pt: a 160 pt keep would have left the heading alone at the foot.
+    fillTo(w, HEADING + 170);
+    w.heading("Notes", w.cardLead(card));
+    w.card(card);
+    const read = await readBack(await w.doc.save());
+    expect(read.texts.find((t) => t.text === "Notes")!.page).toBe(2);
+    expect(read.texts.find((t) => t.text === "Note line 1")!.page).toBe(2);
+  });
+
+  it("a heading stays with the first three lines of a card long enough to split", async () => {
+    const lines = (w: DocumentWriter) => w.text(numbered("Long line", 40), w.cardInnerWidth());
+    // Just short of the heading and three lines: both go to the next page.
+    const short = await DocumentWriter.create("Test");
+    const card = lines(short);
+    expect(short.cardLead(card)).toBeCloseTo(2 * 14 + 3 * lineHeight(SIZE.body));
+    fillTo(short, HEADING + short.cardLead(card) - 1);
+    short.heading("Notes", short.cardLead(card));
+    short.card(card);
+    const moved = await readBack(await short.doc.save());
+    expect(moved.texts.find((t) => t.text === "Notes")!.page).toBe(2);
+    expect(moved.texts.find((t) => t.text === "Long line 1")!.page).toBe(2);
+    // Exactly enough: the heading and three lines stay; the rest carries on.
+    const exact = await DocumentWriter.create("Test");
+    fillTo(exact, HEADING + exact.cardLead(lines(exact)) + 0.5);
+    exact.heading("Notes", exact.cardLead(lines(exact)));
+    exact.card(lines(exact));
+    const kept = await readBack(await exact.doc.save());
+    expect(kept.texts.find((t) => t.text === "Notes")!.page).toBe(1);
+    expect(kept.texts.filter((t) => t.page === 1 && t.text.startsWith("Long line")).map((t) => t.text)).toEqual(["Long line 1", "Long line 2", "Long line 3"]);
+  });
+
+  it("a heading stays with a table's header row and its first row, however long that row is", async () => {
+    const w = await DocumentWriter.create("Test");
+    const columns = [
+      { header: "Result", width: CONTENT.width - 80 },
+      { header: "Mark", width: 80, align: "right" as const },
+    ];
+    const table = w.prepareTable(columns, [
+      [[{ text: "A very long exam name that wraps. ".repeat(14) }], [{ text: "61%" }]],
+      [[{ text: "Second" }], [{ text: "40%" }]],
+    ]);
+    expect(table.lead).toBeGreaterThan(100);
+    // Room for the heading and 100 pt: a 90 pt keep would have placed the heading here and the table on the next page.
+    fillTo(w, HEADING + 100);
+    w.heading("Results", table.lead);
+    w.placeTable(table);
+    const read = await readBack(await w.doc.save());
+    for (const text of ["Results", "Result", "61%"]) expect(read.texts.find((t) => t.text === text)!.page, text).toBe(2);
+  });
+
+  it("a card that splits leaves at least three lines on each page", async () => {
+    // Room for two lines: none is left alone; the card starts on the next page.
+    const two = await DocumentWriter.create("Test");
+    fillTo(two, 2 * 14 + 2 * lineHeight(SIZE.body) + 1);
+    two.card(two.text(numbered("Card line", 30), two.cardInnerWidth()));
+    const a = await readBack(await two.doc.save());
+    expect(a.texts.filter((t) => t.text.startsWith("Card line") && t.page === 1)).toHaveLength(0);
+    expect(a.texts.filter((t) => t.text.startsWith("Card line") && t.page === 2)).toHaveLength(30);
+    // Room for 28 lines: 27 stay, so three carry on rather than two.
+    const most = await DocumentWriter.create("Test");
+    fillTo(most, 2 * 14 + 28 * lineHeight(SIZE.body) + 1);
+    most.card(most.text(numbered("Card line", 30), most.cardInnerWidth()));
+    const b = await readBack(await most.doc.save());
+    expect(b.texts.filter((t) => t.text.startsWith("Card line") && t.page === 1)).toHaveLength(27);
+    expect(b.texts.filter((t) => t.text.startsWith("Card line") && t.page === 2)).toHaveLength(3);
   });
 });

@@ -49,6 +49,7 @@ import {
   unbreakable,
   type Block,
   type Pill,
+  type PreparedTable,
   type TableCell,
   type TextStyle,
 } from "@/lib/document-style";
@@ -63,6 +64,8 @@ const DOCUMENT_NAME = "Progress report";
 const NO_RESULTS = "No results yet.";
 const ESTIMATE = " (estimate)";
 const RESULT_LIMIT_NOTE = "Only the latest 500 results are shown.";
+/** What a note says in place of its text when none of it can be drawn (only emoji, or a script the fonts do not have). */
+export const UNREADABLE_NOTE = "This note can only be read on the website.";
 const NEW: Pill = { text: "New", tone: "green" };
 const EDITED: Pill = { text: "edited", tone: "neutral" };
 
@@ -88,6 +91,8 @@ function dateRange(points: ProgressPoint[]): string {
 }
 
 const blocksHeight = (blocks: Block[]) => blocks.reduce((sum, b) => sum + b.height, 0);
+/** A letter or a digit: text with none, once cleaned, has nothing left to read. */
+const READABLE = new RegExp("[\\p{L}\\p{N}]", "u");
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Small pieces
@@ -376,7 +381,7 @@ function comparison(point: ProgressPoint, line: ProgressLine | null): string {
  * paper" when the exam had no grade boundaries). A result without marks shows its status. `line` names each result's
  * line under it when the table mixes lines (the summary's).
  */
-function resultsTable(w: DocumentWriter, data: ProgressData, points: ProgressPoint[], fresh: SeriesRef | null, line: ProgressLine | null): void {
+function resultsTable(w: DocumentWriter, data: ProgressData, points: ProgressPoint[], fresh: SeriesRef | null, line: ProgressLine | null): PreparedTable {
   const lines = line ? [line] : buildLines(data.points).lines;
   const lineOf = (p: ProgressPoint) => lines.find((l) => l.subjectId === p.subjectId && l.level === p.level) ?? null;
   const statusOnly = points.every((p) => p.status !== "present");
@@ -399,7 +404,7 @@ function resultsTable(w: DocumentWriter, data: ProgressData, points: ProgressPoi
         : [{ text: p.grades === null ? DIFFERENT_PAPER : "No grade", style: { color: COLOR.muted } }];
     return [first, figureCell, gradeCell];
   });
-  w.table(
+  return w.prepareTable(
     statusOnly
       ? [
           { header: "Result", width: CONTENT.width - GRADE_COLUMN },
@@ -412,6 +417,19 @@ function resultsTable(w: DocumentWriter, data: ProgressData, points: ProgressPoi
         ],
     rows,
   );
+}
+
+/** A section heading, an optional intro line, then a prepared table: the heading stays with the intro, the table's header
+ * row and its first row. */
+function tableSection(w: DocumentWriter, title: string, table: PreparedTable, intro?: string): void {
+  const lead = intro ? w.text(intro, CONTENT.width, { size: SIZE.caption, color: COLOR.muted }) : [];
+  const introGap = lead.length > 0 ? 8 : 0;
+  w.heading(title, blocksHeight(lead) + introGap + table.lead);
+  if (lead.length > 0) {
+    w.place(lead);
+    w.gap(introGap);
+  }
+  w.placeTable(table);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -427,8 +445,9 @@ function reviseOf(line: ProgressLine, data: ProgressData): { latest: ProgressPoi
 }
 
 /** A line's card on the summary: its name, trend and count, its forecast with the label, the topics to revise, and on the
- * right its latest grade (or percentage, or status) and when. */
-function lineCard(w: DocumentWriter, data: ProgressData, line: ProgressLine): void {
+ * right its latest grade (or percentage, or status) and when. A line with one result has no trend to show, only that
+ * result, so its figure is given once, on the right. */
+function lineCardBlocks(w: DocumentWriter, data: ProgressData, line: ProgressLine): Block[] {
   const inner = w.cardInnerWidth();
   const rightWidth = 128;
   const gap = 18;
@@ -441,7 +460,7 @@ function lineCard(w: DocumentWriter, data: ProgressData, line: ProgressLine): vo
 
   const left: Block[] = [
     ...w.text(lineName(line), leftWidth, { size: SIZE.heading, bold: true, color: COLOR.ink }),
-    ...(summary ? trendBlocks(w, summary, leftWidth, SIZE.body) : []),
+    ...(summary && line.points.length > 1 ? trendBlocks(w, summary, leftWidth, SIZE.body) : []),
     ...w.text(`${counted}, ${dateRange(all)}`, leftWidth, { size: SIZE.caption, color: COLOR.muted }),
   ];
   if (estimate) {
@@ -462,8 +481,7 @@ function lineCard(w: DocumentWriter, data: ProgressData, line: ProgressLine): vo
     ...w.text(value, rightWidth, { size, bold: true, color: COLOR.ink, align: "right" }),
     ...w.text(day(latest.startsAt), rightWidth, { size: SIZE.caption, color: COLOR.muted, align: "right" }),
   ];
-  w.card([sideBySide([{ width: leftWidth, blocks: left }, { width: rightWidth, blocks: right }], gap)], { keepTogether: true });
-  w.gap(SPACE.between);
+  return [sideBySide([{ width: leftWidth, blocks: left }, { width: rightWidth, blocks: right }], gap)];
 }
 
 function summaryPage(w: DocumentWriter, data: ProgressData, lines: ProgressLine[], singles: ProgressPoint[], fresh: SeriesRef | null, notes: Note[]): void {
@@ -472,22 +490,20 @@ function summaryPage(w: DocumentWriter, data: ProgressData, lines: ProgressLine[
   if (data.more) w.paragraph(RESULT_LIMIT_NOTE, { size: SIZE.caption, color: COLOR.muted });
 
   if (lines.length > 0) {
-    w.heading("Subjects", 110);
-    for (const line of lines) lineCard(w, data, line);
+    const cards = lines.map((line) => lineCardBlocks(w, data, line));
+    w.heading("Subjects", w.cardLead(cards[0]));
+    for (const card of cards) {
+      w.card(card, { keepTogether: true });
+      w.gap(SPACE.between);
+    }
   }
 
   const newResults = fresh ? data.points.filter((p) => p.seriesId === fresh.id).sort((a, b) => (a.startsAt < b.startsAt ? -1 : 1)) : [];
   if (fresh && newResults.length > 0) {
-    w.heading(`New in ${fresh.name}`, 90);
-    w.paragraph("Results from the series that finished most recently.", { size: SIZE.caption, color: COLOR.muted });
-    w.gap(8);
-    resultsTable(w, data, newResults, fresh, null);
+    tableSection(w, `New in ${fresh.name}`, resultsTable(w, data, newResults, fresh, null), "Results from the series that finished most recently.");
   }
 
-  if (singles.length > 0) {
-    w.heading("Other results", 90);
-    resultsTable(w, data, singles, fresh, null);
-  }
+  if (singles.length > 0) tableSection(w, "Other results", resultsTable(w, data, singles, fresh, null));
 
   // A note on a subject and level with no results yet has no page of its own.
   const lineKeys = new Set(lines.map((l) => `${l.subjectId}:${l.level}`));
@@ -508,8 +524,9 @@ function noteBlocks(w: DocumentWriter, n: Note, data: ProgressData, line: Progre
   const when = [day(n.createdAt), line === null ? `${levelLabel(n.level)}${subject ? ` ${subject}` : ""}` : null, about ? `On ${examLabel(about.examTitle, about.paper)}` : null]
     .filter((s): s is string => s !== null)
     .join(" · ");
+  const readable = READABLE.test(w.fonts.clean(n.body));
   return [
-    ...w.text(n.body, inner, { color: COLOR.text }),
+    ...(readable ? w.text(n.body, inner, { color: COLOR.text }) : w.text(UNREADABLE_NOTE, inner, { color: COLOR.muted })),
     spacer(8),
     ...w.text(signature({ authorName: n.authorName, authorRole: n.authorRole, subject }), inner, {
       size: SIZE.caption,
@@ -521,11 +538,12 @@ function noteBlocks(w: DocumentWriter, n: Note, data: ProgressData, line: Progre
   ];
 }
 
-/** A heading and a card per note; the heading stays with the whole of a short first note (or the start of a long one). */
+/** A heading and a card per note; the heading stays with the whole first note when that note is never split, else with
+ * the start of it (its first three lines). */
 function notesSection(w: DocumentWriter, title: string, notes: Note[], data: ProgressData, line: ProgressLine | null): void {
   if (notes.length === 0) return;
   const cards = notes.map((n) => noteBlocks(w, n, data, line));
-  w.heading(title, Math.min(blocksHeight(cards[0]) + 28, 160));
+  w.heading(title, w.cardLead(cards[0]));
   for (const blocks of cards) {
     w.card(blocks);
     w.gap(SPACE.between);
@@ -533,7 +551,9 @@ function notesSection(w: DocumentWriter, title: string, notes: Note[], data: Pro
 }
 
 function linePage(w: DocumentWriter, data: ProgressData, line: ProgressLine, fresh: SeriesRef | null, notes: Note[]): void {
-  w.newPage();
+  w.setRunningHead([]);
+  w.pageBreak();
+  w.setRunningHead([...w.text(`${lineName(line)} (continued)`, CONTENT.width, { size: SIZE.heading, bold: true, color: COLOR.ink }), spacer(14)]);
   const summary = lineSummary(line);
   const estimate = forecast(line);
   // The page opens as its summary card does: the line, its trend, its forecast, how many results and when.
@@ -552,14 +572,10 @@ function linePage(w: DocumentWriter, data: ProgressData, line: ProgressLine, fre
     w.gap(6);
     w.paragraph(CHART_NOTE, { size: SIZE.caption, color: COLOR.muted });
     if (estimate) w.paragraph(FORECAST_LABEL, { size: SIZE.caption, color: COLOR.orangeDeep });
-    w.heading("Results", 90);
-    resultsTable(w, data, line.points, fresh, line);
+    tableSection(w, "Results", resultsTable(w, data, line.points, fresh, line));
   }
 
-  if (line.others.length > 0) {
-    w.heading("Other results", 70);
-    resultsTable(w, data, line.others, fresh, line);
-  }
+  if (line.others.length > 0) tableSection(w, "Other results", resultsTable(w, data, line.others, fresh, line));
 
   const { strongest, weakest } = lineStrengths(line, data.topics, data.optionGroups);
   if (strongest.length > 0 || weakest.length > 0) {
@@ -571,7 +587,7 @@ function linePage(w: DocumentWriter, data: ProgressData, line: ProgressLine, fre
       weakest.length === 0
         ? strongest.map((t) => topicRow(w, t, inner))
         : [...label("Strongest"), ...strongest.map((t) => topicRow(w, t, inner)), spacer(8), ...label("Weakest"), ...weakest.map((t) => topicRow(w, t, inner))];
-    w.heading("Topics", w.cardHeight(blocks));
+    w.heading("Topics", w.cardLead(blocks));
     w.card(blocks);
   }
 
@@ -584,7 +600,7 @@ function linePage(w: DocumentWriter, data: ProgressData, line: ProgressLine, fre
     });
     const none = revise.revise.length === 0;
     const blocks = none ? w.text(NO_TOPICS_TO_REVISE, inner) : revise.revise.map((t) => reviseRow(w, t, inner));
-    w.heading("Topics to revise", blocksHeight(from) + 6 + w.cardHeight(blocks));
+    w.heading("Topics to revise", blocksHeight(from) + 6 + w.cardLead(blocks));
     w.place(from);
     w.gap(6);
     w.card(blocks, none ? { fill: COLOR.soft, border: null } : {});
@@ -632,7 +648,7 @@ const FOLD: Record<string, string> = { Ł: "L", ł: "l", Ø: "O", ø: "o", Đ: "
 function filePart(text: string): string {
   return text
     .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[ŁłØøĐđÞþßÆæŒœı]/g, (c) => FOLD[c])
     .replace(/[^A-Za-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
