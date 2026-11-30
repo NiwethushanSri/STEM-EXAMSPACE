@@ -1597,14 +1597,14 @@ isOneToOne: false
                   ]
                 },"script_notices": {
                   Row: {
-                    "alert_id": string | null,"attempts": number,"booking_id": string | null,"claimed_at": string | null,"created_at": string,"dedupe_key": string | null,"exam_id": string | null,"exception_id": string | null,"exception_kind": string | null,"group_id": string | null,"id": number,"kind": string,"note_id": string | null,"script_id": string | null,"sent_at": string | null,"skipped_at": string | null,"submission_id": string | null,"script_notice_content": Json | null,"script_notice_count": number | null,"script_notice_recipients": Json | null
+                    "alert_id": string | null,"attempts": number,"booking_id": string | null,"claimed_at": string | null,"created_at": string,"dedupe_key": string | null,"exam_id": string | null,"exception_id": string | null,"exception_kind": string | null,"group_id": string | null,"id": number,"kind": string,"note_id": string | null,"script_id": string | null,"sent_at": string | null,"series_id": string | null,"skipped_at": string | null,"student_id": string | null,"submission_id": string | null,"script_notice_content": Json | null,"script_notice_count": number | null,"script_notice_recipients": Json | null
                   }
                   ComputedFields: "script_notice_content" | "script_notice_count" | "script_notice_recipients"
                   Insert: {
-                    "alert_id"?: string | null,"attempts"?: number,"booking_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"dedupe_key"?: string | null,"exam_id"?: string | null,"exception_id"?: string | null,"exception_kind"?: string | null,"group_id"?: string | null,"id"?: never,"kind": string,"note_id"?: string | null,"script_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"submission_id"?: string | null
+                    "alert_id"?: string | null,"attempts"?: number,"booking_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"dedupe_key"?: string | null,"exam_id"?: string | null,"exception_id"?: string | null,"exception_kind"?: string | null,"group_id"?: string | null,"id"?: never,"kind": string,"note_id"?: string | null,"script_id"?: string | null,"sent_at"?: string | null,"series_id"?: string | null,"skipped_at"?: string | null,"student_id"?: string | null,"submission_id"?: string | null
                   }
                   Update: {
-                    "alert_id"?: string | null,"attempts"?: number,"booking_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"dedupe_key"?: string | null,"exam_id"?: string | null,"exception_id"?: string | null,"exception_kind"?: string | null,"group_id"?: string | null,"id"?: never,"kind"?: string,"note_id"?: string | null,"script_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"submission_id"?: string | null
+                    "alert_id"?: string | null,"attempts"?: number,"booking_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"dedupe_key"?: string | null,"exam_id"?: string | null,"exception_id"?: string | null,"exception_kind"?: string | null,"group_id"?: string | null,"id"?: never,"kind"?: string,"note_id"?: string | null,"script_id"?: string | null,"sent_at"?: string | null,"series_id"?: string | null,"skipped_at"?: string | null,"student_id"?: string | null,"submission_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -1636,6 +1636,18 @@ isOneToOne: false
       columns: ["script_id"]
 isOneToOne: false
       referencedRelation: "scripts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "script_notices_series_id_fkey"
+      columns: ["series_id"]
+isOneToOne: false
+      referencedRelation: "exam_series"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "script_notices_student_id_fkey"
+      columns: ["student_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "script_notices_submission_id_fkey"
@@ -3496,6 +3508,17 @@ isOneToOne: false
                            },
 "scripts_list":
 { Args: { "p_exam"?: string,"p_late"?: boolean,"p_source"?: Database["public"]['Enums']["script_source"],"p_state"?: Database["public"]['Enums']["script_state"] }; Returns: Json
+                           },
+"series_tell_parents":
+{ Args: { "p_children": number,"p_series": string }; Returns: Json
+                           },
+"series_tell_parents_preview":
+{ Args: { "p_series": string }; Returns: Json
+                           },
+"series_untold_children":
+{ Args: { "p_series": string }; Returns: {
+              "student_id": string
+            }[]
                            },
 "set_account_status_tx":
 { Args: { "p_action": string,"p_actor": string,"p_target": string }; Returns: string
