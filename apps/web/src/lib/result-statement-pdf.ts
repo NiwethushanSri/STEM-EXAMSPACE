@@ -1,26 +1,46 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import { safe } from "@/lib/print-pack";
-import { formatLondon } from "@/lib/money";
-import {
-  CHANGED_ON_REVIEW,
-  REMARKED,
-  STATUS_TEXT,
-  figure,
-  markText,
-  rankText,
-  totalText,
-  type MyResult,
-} from "@/lib/results-family";
+/**
+ * Phase 4A, Task 7, redrawn in the house style in Phase 4B, Task 12b: the results statement a family downloads from a
+ * result's page. Made in the browser from the MyResult the page shows, in the shared document style (lib/document-style),
+ * so it reads as the progress report does: the header (the logo, "Results statement", the child's first name and index
+ * number), a card for the exam (its title, then subject · code · date · where it was sat), a card for the result (the
+ * total, percentage, grade and rank as large figures, the percentage with its performance colour and word, everyone's
+ * figures under them, and when it was published, with "Re-marked" where it was; or, for a candidate without marks, the
+ * status in place of the figures), and each question's mark in a table that repeats its header row on every page.
+ *
+ * It draws only what it reads by name from MyResult, which holds nothing a family cannot see. Of a re-mark it says only
+ * "Re-marked": the `remark` itself (its state, fee and dates) is never read. No marker, no note, no other candidate.
+ */
 
-const A4: [number, number] = [595.28, 841.89];
-const LEFT = 56;
-const RIGHT = 595.28 - 56;
-const TOP = 790;
-const BOTTOM = 70;
-const ROW = 20;
-const ink = rgb(0.1, 0.1, 0.1);
-const grey = rgb(0.35, 0.35, 0.35);
-const rule = rgb(0.85, 0.87, 0.9);
+import {
+  COLOR,
+  CONTENT,
+  DocumentWriter,
+  SIZE,
+  SPACE,
+  drawDocumentHeader,
+  drawFooters,
+  drawRoundedRect,
+  embedLogo,
+  lineHeight,
+  performanceOf,
+  sideBySide,
+  spacer,
+  unbreakable,
+  type Block,
+  type Pill,
+  type PreparedTable,
+  type TableCell,
+  type TextStyle,
+} from "@/lib/document-style";
+import { formatLondon } from "@/lib/money";
+import { CHANGED_ON_REVIEW, REMARKED, STATUS_TEXT, figure, markText, rankText, totalText, type MyResult } from "@/lib/results-family";
+
+const DOCUMENT_NAME = "Results statement";
+const QUESTIONS = "Marks by question";
+const SITTING_TEXT = { home: "At home", centre: "At a centre" } as const;
+/** As the family page's badges: "Re-marked" in blue; "Changed on review" in the neutral tone of the report's "edited". */
+const RE_MARKED: Pill = { text: REMARKED, tone: "blue" };
+const CHANGED: Pill = { text: CHANGED_ON_REVIEW, tone: "neutral" };
 
 /** A file name for the statement that is safe to save: the exam's code or title, in plain letters and digits. */
 export function statementFileName(r: Pick<MyResult, "examCode" | "examTitle">): string {
@@ -28,117 +48,157 @@ export function statementFileName(r: Pick<MyResult, "examCode" | "examTitle">): 
   return `results-statement-${base || "exam"}.pdf`;
 }
 
-/**
- * The results statement a family downloads: who it is for, the exam, the total and grade, the rank and the figures to
- * compare with, and each question's mark. It is made in the browser from what the family's own page already shows, so
- * it holds nothing a family cannot see (no marker, no note, no other candidate). Text goes through `safe`, as the
- * other PDFs do, because the standard fonts only draw Latin-1.
- */
-export async function buildResultStatement(r: MyResult): Promise<Uint8Array> {
-  if (r.state !== "published") throw new Error("There is no statement while results are being checked.");
-  const doc = await PDFDocument.create();
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+// ---------------------------------------------------------------------------------------------------------------------
+// The exam
+// ---------------------------------------------------------------------------------------------------------------------
 
-  let page: PDFPage = doc.addPage(A4);
-  let y = TOP;
-  const text = (s: string, x: number, size: number, f: PDFFont, color = ink, maxWidth?: number) =>
-    page.drawText(safe(s), { x, y, size, font: f, color, ...(maxWidth ? { maxWidth } : {}) });
-  const line = () => page.drawLine({ start: { x: LEFT, y }, end: { x: RIGHT, y }, thickness: 0.5, color: rule });
+/** The exam's card: its title, wrapped, then subject · code · date · where it was sat (a date or a place never split). */
+function examBlocks(w: DocumentWriter, r: MyResult): Block[] {
+  const inner = w.cardInnerWidth();
+  const meta = [r.subject, r.examCode, unbreakable(formatLondon(r.startsAt)), unbreakable(SITTING_TEXT[r.sitting])].filter(Boolean).join(" · ");
+  return [...w.text(r.examTitle, inner, { size: SIZE.heading, bold: true, color: COLOR.ink }), spacer(2), ...w.text(meta, inner, { color: COLOR.muted })];
+}
 
-  text("Results statement", LEFT, 22, bold);
-  y -= 24;
-  text(r.examTitle, LEFT, 13, font, grey, RIGHT - LEFT);
-  y -= 34;
+// ---------------------------------------------------------------------------------------------------------------------
+// The result
+// ---------------------------------------------------------------------------------------------------------------------
 
-  const facts: [string, string][] = [
-    ["Candidate", r.firstName],
-    ["Index number", r.indexNumber ?? ""],
-    ["Subject", r.subject ?? ""],
-    ["Exam code", r.examCode ?? ""],
-    ["Date", formatLondon(r.startsAt)],
-    ["Sat", r.sitting === "home" ? "At home" : "At a centre"],
-  ];
-  for (const [label, value] of facts) {
-    if (!value) continue;
-    text(label, LEFT, 11, font, grey);
-    text(value, LEFT + 120, 12, bold, ink, RIGHT - LEFT - 120);
-    y -= ROW;
+/** Four figures to a row, whichever of them a result has. */
+const FIGURE_COLUMNS = 4;
+const FIGURE_GAP = 16;
+const BAR_WIDTH = 56;
+const BAR_GAP = 6;
+
+/** A figure and the words after it, which the result page gives as one: "61.5" and "out of 80"; "3rd" and "of 42 who sat
+ * at a centre". */
+function figureAndRest(text: string): [string, string] {
+  const space = text.indexOf(" ");
+  return space < 0 ? [text, ""] : [text.slice(0, space), text.slice(space + 1)];
+}
+
+/** A figure in ink on the baseline every figure of the row shares: at title size, or a size down when that is too wide for
+ * its column (a long grade); wrapped only when even that is too wide. */
+function figureBlocks(w: DocumentWriter, value: string, width: number): Block[] {
+  const text = w.fonts.clean(value);
+  const height = lineHeight(SIZE.title);
+  for (const size of [SIZE.title, SIZE.heading]) {
+    if (w.measure(text, { size, bold: true }) <= width - w.fonts.bold.overhang * size) {
+      return [{ height, draw: (page, left, top) => w.fonts.bold.draw(page, text, { x: left, y: w.baseline(top, height, SIZE.title), size, color: COLOR.ink }) }];
+    }
   }
-  y -= 10;
-  line();
-  y -= 28;
+  return w.text(value, width, { size: SIZE.heading, bold: true, color: COLOR.ink });
+}
+
+/** The percentage's performance (the report's bands): a bar in its colour and, beside it, its word, so the colour is never
+ * alone. One caption line tall, so the word sits on the baseline of the captions beside it. */
+function performanceBlock(w: DocumentWriter, percent: number, width: number): Block {
+  const band = performanceOf(percent);
+  const size = SIZE.caption;
+  const height = lineHeight(size);
+  const bar = Math.min(BAR_WIDTH, width - BAR_GAP - w.measure(band.word, { size, bold: true }) - w.fonts.bold.overhang * size);
+  return {
+    height,
+    draw: (page, left, top) => {
+      const middle = top - height / 2;
+      drawRoundedRect(page, left, middle + 3, bar, 6, 3, { fill: COLOR.barTrack });
+      drawRoundedRect(page, left, middle + 3, Math.max(6, (bar * Math.min(100, Math.max(0, percent))) / 100), 6, 3, { fill: band.solid });
+      w.fonts.bold.draw(page, band.word, { x: left + bar + BAR_GAP, y: w.baseline(top, height, size), size, color: band.deep });
+    },
+  };
+}
+
+/**
+ * The result's card. With marks: the total, percentage, grade and rank side by side, each a muted caption over a large
+ * figure (with what the figure is out of, its performance, or whom it ranks among under it); a figure the result does
+ * not have is left out, as before. Then everyone's figures and when it was published, as muted captions, with
+ * "Re-marked" after the date. Without marks: the status in place of the figures, and when it was published.
+ */
+function resultBlocks(w: DocumentWriter, r: MyResult): Block[] {
+  const inner = w.cardInnerWidth();
+  const caption = (text: string, width: number, pill?: Pill) => w.text(text, width, { size: SIZE.caption, color: COLOR.muted, ...(pill ? { pill } : {}) });
+  const published = r.publishedAt ? `Published ${formatLondon(r.publishedAt)}` : "";
 
   if (r.status && r.status !== "present") {
-    text("Result", LEFT, 11, font, grey);
-    text(STATUS_TEXT[r.status], LEFT + 120, 14, bold);
-    y -= ROW;
-  } else {
-    const figures: [string, string][] = [
-      ["Total", totalText(r.total, r.maxTotal)],
-      ["Percentage", r.percentage === null ? "" : `${figure(r.percentage)}%`],
-      ["Grade", r.grade ?? ""],
-      ["Rank", rankText(r.rank, r.rankCohort, r.sitting)],
+    return [...caption("Result", inner), ...figureBlocks(w, STATUS_TEXT[r.status], inner), ...(published ? [spacer(8), ...caption(published, inner)] : [])];
+  }
+
+  const width = (inner - (FIGURE_COLUMNS - 1) * FIGURE_GAP) / FIGURE_COLUMNS;
+  const [total, outOf] = figureAndRest(totalText(r.total, r.maxTotal));
+  const rank = rankText(r.rank, r.rankCohort, r.sitting);
+  // With no rank, the rank's words say why ("Too few candidates to compare.") under a dash.
+  const [place, among] = r.rank === null || r.rankCohort === null ? ["–", rank] : figureAndRest(rank);
+  const figures: { label: string; value: string; under: Block[] }[] = [
+    { label: "Total", value: total, under: outOf ? caption(outOf, width) : [] },
+    ...(r.percentage === null ? [] : [{ label: "Percentage", value: `${figure(r.percentage)}%`, under: [performanceBlock(w, r.percentage, width)] }]),
+    ...(r.grade === null ? [] : [{ label: "Grade", value: r.grade, under: [] }]),
+    { label: "Rank", value: place, under: caption(among, width) },
+  ];
+  const blocks: Block[] = [sideBySide(figures.map((f) => ({ width, blocks: [...caption(f.label, width), ...figureBlocks(w, f.value, width), ...f.under] })), FIGURE_GAP)];
+
+  const c = r.cohort;
+  if (c) {
+    blocks.push(spacer(10), ...caption(`Everyone who sat (${c.present}): average ${figure(c.average)}, middle half ${figure(c.lowerQuartile)} to ${figure(c.upperQuartile)}.`, inner));
+  }
+  if (published || r.remarked) blocks.push(spacer(c ? 2 : 10), ...caption(published, inner, r.remarked ? RE_MARKED : undefined));
+  return blocks;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The questions
+// ---------------------------------------------------------------------------------------------------------------------
+
+const MARK_COLUMN = 84;
+const OUT_OF_COLUMN = 64;
+const AVERAGE_COLUMN = 104;
+
+/** Each question: its label (with "Changed on review" after it, or under it when the label is long), its mark (in ink, or
+ * muted words with no response), the marks available and everyone's average. */
+function questionsTable(w: DocumentWriter, r: MyResult): PreparedTable {
+  const rows: TableCell[][] = r.questions.map((q) => {
+    const marked = !q.notAttempted && q.mark !== null;
+    return [
+      [{ text: q.label, style: { bold: true, color: COLOR.ink, ...(q.changedOnReview ? { pill: CHANGED } : {}) } }],
+      [{ text: markText(q.mark, q.notAttempted), style: marked ? { bold: true, color: COLOR.ink } : { color: COLOR.muted } }],
+      [{ text: q.maxMark === null ? "" : figure(q.maxMark) }],
+      [{ text: q.cohortAverage === null ? "" : figure(q.cohortAverage) }],
     ];
-    for (const [label, value] of figures) {
-      if (!value) continue;
-      text(label, LEFT, 11, font, grey);
-      text(value, LEFT + 120, 14, bold, ink, RIGHT - LEFT - 120);
-      y -= 24;
-    }
-    if (r.remarked) {
-      text(REMARKED, LEFT, 11, font, grey);
-      y -= ROW;
-    }
-    if (r.cohort) {
-      y -= 6;
-      const c = r.cohort;
-      text(
-        `Everyone who sat (${c.present}): average ${figure(c.average)}, middle half ${figure(c.lowerQuartile)} to ${figure(c.upperQuartile)}.`,
-        LEFT,
-        10,
-        font,
-        grey,
-        RIGHT - LEFT,
-      );
-      y -= ROW;
-    }
+  });
+  return w.prepareTable(
+    [
+      { header: "Question", width: CONTENT.width - MARK_COLUMN - OUT_OF_COLUMN - AVERAGE_COLUMN },
+      { header: "Mark", width: MARK_COLUMN, align: "right" },
+      { header: "Out of", width: OUT_OF_COLUMN, align: "right" },
+      { header: "Everyone's average", width: AVERAGE_COLUMN, align: "right" },
+    ],
+    rows,
+  );
+}
 
-    if (r.questions.length) {
-      y -= 14;
-      const head = () => {
-        text("Question", LEFT, 10, bold, grey);
-        text("Mark", LEFT + 110, 10, bold, grey);
-        text("Out of", LEFT + 180, 10, bold, grey);
-        text("Everyone's average", LEFT + 250, 10, bold, grey);
-        y -= 6;
-        line();
-        y -= 16;
-      };
-      head();
-      for (const q of r.questions) {
-        if (y < BOTTOM) {
-          page = doc.addPage(A4);
-          y = TOP;
-          head();
-        }
-        text(q.label, LEFT, 11, font);
-        text(markText(q.mark, q.notAttempted), LEFT + 110, 11, bold);
-        text(q.maxMark === null ? "" : figure(q.maxMark), LEFT + 180, 11, font);
-        text(q.cohortAverage === null ? "" : figure(q.cohortAverage), LEFT + 250, 11, font);
-        if (q.changedOnReview) text(CHANGED_ON_REVIEW, LEFT + 350, 10, font, grey);
-        y -= ROW;
-      }
-    }
-  }
+// ---------------------------------------------------------------------------------------------------------------------
+// The statement
+// ---------------------------------------------------------------------------------------------------------------------
 
-  if (r.publishedAt) {
-    if (y < BOTTOM + 30) {
-      page = doc.addPage(A4);
-      y = TOP;
-    }
-    y -= 14;
-    text(`Published ${formatLondon(r.publishedAt)}`, LEFT, 9, font, grey);
+/** Builds the statement for one published result. While the results are being checked there is none. */
+export async function buildResultStatement(r: MyResult): Promise<Uint8Array> {
+  if (r.state !== "published") throw new Error("There is no statement while results are being checked.");
+  const name = r.firstName.trim();
+  const w = await DocumentWriter.create(name ? `${DOCUMENT_NAME}: ${name}` : DOCUMENT_NAME);
+  const lines: { text: string; style?: TextStyle }[] = [];
+  if (w.fonts.clean(r.firstName).trim()) lines.push({ text: r.firstName, style: { size: SIZE.heading, bold: true, color: COLOR.ink } });
+  if (r.indexNumber) lines.push({ text: `Index number ${r.indexNumber}`, style: { color: COLOR.text } });
+  drawDocumentHeader(w, { logo: await embedLogo(w.doc), title: DOCUMENT_NAME, lines });
+
+  w.card(examBlocks(w, r));
+  w.gap(SPACE.between);
+  w.card(resultBlocks(w, r));
+
+  const marks = !r.status || r.status === "present";
+  if (marks && r.questions.length > 0) {
+    const table = questionsTable(w, r);
+    w.heading(QUESTIONS, table.lead);
+    w.setRunningHead([...w.text(`${QUESTIONS} (continued)`, CONTENT.width, { size: SIZE.heading, bold: true, color: COLOR.ink }), spacer(14)]);
+    w.placeTable(table);
   }
-  return doc.save();
+  drawFooters(w, { documentName: DOCUMENT_NAME, madeAt: new Date() });
+  return w.doc.save();
 }
