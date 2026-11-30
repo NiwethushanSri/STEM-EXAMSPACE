@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { PDFArray, PDFDocument, PDFRawStream, decodePDFRawStream } from "pdf-lib";
+import { PDFDocument } from "pdf-lib";
+import { joined, readBack } from "../src/lib/pdf-read-back";
 import { SUPABASE_URL, cleanupKeepingRecords, createAccount, signInUI, svc, type TestAccount } from "./admin";
 import type { Login } from "./marking";
 import { LEAD_NOTE, REASON, bookingOf, link, progressHistory, publishAgain, withdrawResults, type History } from "./progress";
@@ -360,20 +361,10 @@ test("a note that is one long unbroken word wraps: no sideways scroll at 390", a
   await noSidewaysScroll(page, "the result page with a long note", [390]);
 });
 
-/** The text drawn on a PDF's pages, each piece joined by a space (the standard fonts write text as hex strings). */
+/** The text drawn on a PDF's pages, each piece joined by a space: read back as the unit tests read it (the brand font's
+ * glyphs through its /ToUnicode map, or Helvetica's WinAnsi should the report have fallen back to it). */
 async function pdfText(bytes: Buffer): Promise<string> {
-  const doc = await PDFDocument.load(bytes);
-  let text = "";
-  for (const page of doc.getPages()) {
-    const contents = page.node.Contents();
-    const parts = contents instanceof PDFArray ? contents.asArray().map((ref) => doc.context.lookup(ref)) : [contents];
-    for (const part of parts) {
-      if (!(part instanceof PDFRawStream)) continue;
-      const source = Buffer.from(decodePDFRawStream(part).decode()).toString("latin1");
-      for (const m of source.matchAll(/<([0-9A-Fa-f]*)> Tj/g)) text += `${Buffer.from(m[1], "hex").toString("latin1")} `;
-    }
-  }
-  return text.replace(/\s+/g, " ");
+  return joined((await readBack(bytes)).texts);
 }
 
 // Phase 4B Task 12: the progress report, made in the browser from the dashboard's data, for the chosen child only.

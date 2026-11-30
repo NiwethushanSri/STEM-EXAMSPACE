@@ -1,9 +1,9 @@
 /**
  * The Stem Examspace look for documents made in the browser with pdf-lib (Phase 4B, Task 12; document-style-brief.md).
  * The progress report uses it first; the 4A results statement moves onto it next. It holds the brand (the colour tokens
- * of apps/web/DESIGN.md, named in the comments), the one place fonts are chosen, the logo, and the pieces every document
- * shares: the first page's header, the footer on every page, text wrapped to its box, cards, tables and pills. Nothing
- * here knows about any one document.
+ * of apps/web/DESIGN.md, named in the comments; the typeface, Plus Jakarta Sans, from lib/document-fonts, the one place
+ * fonts are chosen), the logo, and the pieces every document shares: the first page's header, the footer on every page,
+ * text wrapped to its box, cards, tables and pills. Nothing here knows about any one document.
  *
  * How it works: pdf-lib measures up from the bottom of the page. A `DocumentWriter` keeps a cursor `y` that moves down
  * the page as it draws. Everything is built from blocks (a fixed height and a way to draw itself); the writer places them
@@ -18,32 +18,24 @@
  * a longer card that splits leaves at least three lines on each page; and a running head (a section's "(continued)"
  * title) opens every page the section runs on to.
  *
- * How text is made drawable (`clean`, from `loadFonts`). The standard fonts draw Windows Latin-1 (WinAnsi) only, so:
- *   - every character the font can draw is kept, including the punctuation people type on phones and iPads (’ ‘ “ ” – —
- *     … • €), which print-pack's `safe()` would turn into "?";
- *   - an emoji, and the joiners, variation selectors, skin tones and flag letters that build one, is left out: it is
- *     decoration with no words in it, and a "?" in its place reads as a fault;
- *   - any other character (a letter such as "Ł", or Chinese) becomes one "?", as `safe()` does, so a name still shows
- *     where a letter is missing;
- *   - a tab becomes a space, and line breaks are kept for the wrapping to read.
- * Embedding the brand font would widen what is kept; the rules stay the same.
+ * Every piece of text is made drawable with the fonts' `clean` before it is measured or drawn (the rules are at the top of
+ * lib/document-fonts), and is measured and drawn with a `DocumentFont`, never with pdf-lib's fonts directly.
  */
 
 import {
   LineCapStyle,
   PDFDocument,
-  StandardFonts,
   clip,
   endPath,
   popGraphicsState,
   pushGraphicsState,
   rectangle,
   rgb,
-  type PDFFont,
   type PDFImage,
   type PDFPage,
   type RGB,
 } from "pdf-lib";
+import { loadFonts, type DocumentFont, type DocumentFonts } from "@/lib/document-fonts";
 
 const hex = (value: string): RGB =>
   rgb(parseInt(value.slice(1, 3), 16) / 255, parseInt(value.slice(3, 5), 16) / 255, parseInt(value.slice(5, 7), 16) / 255);
@@ -97,73 +89,34 @@ export const SIZE = { title: 20, heading: 13, body: 10, caption: 8 } as const;
 const LEADING = 1.45;
 /** The height of one line of text at a size. */
 export const lineHeight = (size: number) => size * LEADING;
-/** Where the baseline goes so that capitals sit in the middle of a box `height` tall whose top is at `top`. */
-export const baseline = (top: number, height: number, size: number) => top - height / 2 - 0.359 * size;
 
 /** Space between things: before a section heading, under it, and between cards. */
 export const SPACE = { section: 20, underHeading: 8, between: 10 } as const;
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Fonts
+// Wrapping
 // ---------------------------------------------------------------------------------------------------------------------
 
-export type DocumentFonts = {
-  regular: PDFFont;
-  bold: PDFFont;
-  /** Text made drawable in these fonts (the rules are at the top of this file). Every piece of text passes through it
-   * before it is measured or drawn. */
-  clean: (text: string) => string;
-  /** How far, in em, a bold glyph's ink can reach past its advance width (Helvetica-Bold's "f" reaches 0.056 em), so
-   * bold text keeps that much from the edge of its box and its ink never crosses a margin. */
-  boldOverhang: number;
-};
-
-/** Emoji and the joiners and modifiers that build them: decoration with no words in it, so it is left out (a "??" in its
- * place would read as a fault). Built with the RegExp constructor so the compiler's target does not limit it. */
-const DECORATION = new RegExp("[\\p{Extended_Pictographic}\\u{1F1E6}-\\u{1F1FF}\\u{1F3FB}-\\u{1F3FF}\\u200D\\uFE0E\\uFE0F\\u20E3\\u{E0020}-\\u{E007F}]", "u");
-
-/**
- * Like print-pack's `safe`, but against the font's own character set rather than Latin-1 alone: everything the font can
- * draw is kept (so a teacher's curly apostrophe, a dash or an ellipsis survive), an emoji is left out, and any other
- * character becomes "?" (a name in "Ł" shows as "?", as the 4A statement does today). Tabs become spaces; line breaks are
- * kept for the wrapping to read.
- */
-function cleanText(text: string, drawable: ReadonlySet<number>): string {
-  let out = "";
-  for (const ch of Array.from(text.replace(/\r\n?/g, "\n"))) {
-    const code = ch.codePointAt(0) as number;
-    if (ch === "\n") out += ch;
-    else if (ch === "\t") out += " ";
-    else if (drawable.has(code)) out += ch;
-    else if (!DECORATION.test(ch)) out += "?";
-  }
-  return out;
-}
-
-/**
- * The one place a document's fonts are chosen. Today the standard Helvetica and Helvetica-Bold (nothing to download or
- * embed), whose characters are Windows Latin-1. Embedding the brand font (Plus Jakarta Sans) would change this function
- * only: the fonts it returns, and the character set `clean` keeps to.
- */
-export async function loadFonts(doc: PDFDocument): Promise<DocumentFonts> {
-  const regular = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const drawable = new Set(regular.getCharacterSet());
-  return { regular, bold, clean: (text) => cleanText(text, drawable), boldOverhang: 0.06 };
-}
+/** The separator between the items of a meta line ("Autumn mocks 2026 · 6 Nov 2026 · At home"). */
+const SEPARATOR = "·";
 
 /**
  * Breaks clean text into lines no wider than `width`: at spaces, and inside any word longer than a line (a long link or
  * name), so nothing runs past its box. A line break in the text starts a new line and a blank line is kept; runs of
- * spaces become one.
+ * spaces become one. A " · " separator stays with the item before it, so no line starts with one.
  */
-export function wrapText(text: string, font: PDFFont, size: number, width: number): string[] {
+export function wrapText(text: string, font: DocumentFont, size: number, width: number): string[] {
   const fits = (s: string) => font.widthOfTextAtSize(s, size) <= width;
   const lines: string[] = [];
   for (const paragraph of text.split(/\r\n|\r|\n/)) {
     let line = "";
-    for (const word of paragraph.split(" ")) {
-      if (word === "") continue;
+    // The words, a separator joined to the word before it.
+    const words = paragraph.split(" ").reduce<string[]>((out, word) => {
+      if (word === SEPARATOR && out.length > 0) out[out.length - 1] += ` ${word}`;
+      else if (word !== "") out.push(word);
+      return out;
+    }, []);
+    for (const word of words) {
       const joined = line ? `${line} ${word}` : word;
       if (fits(joined)) {
         line = joined;
@@ -183,6 +136,8 @@ export function wrapText(text: string, font: PDFFont, size: number, width: numbe
         while (cut < rest.length && fits(rest.slice(0, cut + 1).join(""))) cut++;
         const soft = cut < 2 ? -1 : Math.max(rest.lastIndexOf("-", cut - 2), rest.lastIndexOf("/", cut - 2));
         if (soft + 1 >= cut / 4) cut = soft + 1;
+        // Nor does a broken word leave its separator to start the next line: a letter goes down with it.
+        while (cut > 1 && rest.slice(cut).join("").trimStart().startsWith(SEPARATOR)) cut--;
         lines.push(rest.slice(0, cut).join(""));
         rest = rest.slice(cut);
       }
@@ -392,13 +347,19 @@ export class DocumentWriter {
     if (!this.atTop && height > this.room) this.newPage();
   }
 
-  font(style: { bold?: boolean } = {}): PDFFont {
+  font(style: { bold?: boolean } = {}): DocumentFont {
     return style.bold ? this.fonts.bold : this.fonts.regular;
   }
 
   /** How wide clean text is drawn. */
   measure(text: string, style: { size?: number; bold?: boolean } = {}): number {
     return this.font(style).widthOfTextAtSize(text, style.size ?? SIZE.body);
+  }
+
+  /** Where the baseline goes so that capitals sit in the middle of a box `height` tall whose top is at `top` (with a
+   * `height` of 0, so that they are centred on `top`). From the font's capital height. */
+  baseline(top: number, height: number, size: number): number {
+    return top - height / 2 - (this.fonts.capHeight / 2) * size;
   }
 
   pillWidth(text: string): number {
@@ -410,13 +371,7 @@ export class DocumentWriter {
     const width = this.pillWidth(pill.text);
     const tone = PILL_TONES[pill.tone];
     drawRoundedRect(page, x, centreY + PILL_HEIGHT / 2, width, PILL_HEIGHT, PILL_HEIGHT / 2, { fill: tone.fill });
-    page.drawText(this.fonts.clean(pill.text), {
-      x: x + PILL_PAD,
-      y: centreY - 0.359 * SIZE.caption,
-      size: SIZE.caption,
-      font: this.fonts.bold,
-      color: tone.text,
-    });
+    this.fonts.bold.draw(page, this.fonts.clean(pill.text), { x: x + PILL_PAD, y: this.baseline(centreY, 0, SIZE.caption), size: SIZE.caption, color: tone.text });
     return width;
   }
 
@@ -427,8 +382,8 @@ export class DocumentWriter {
     const color = style.color ?? COLOR.text;
     const align = style.align ?? "left";
     const height = lineHeight(size);
-    // Bold ink can reach a little past the last glyph's advance width: wrap and right-align short of the edge by that much.
-    const inset = style.bold ? this.fonts.boldOverhang * size : 0;
+    // Ink can reach a little past the last glyph's advance width: wrap and right-align short of the edge by that much.
+    const inset = font.overhang * size;
     const lines = wrapText(this.fonts.clean(text), font, size, width - inset);
     const blocks: Block[] = lines.map((line) => ({
       height,
@@ -436,7 +391,7 @@ export class DocumentWriter {
         if (!line) return;
         const w = font.widthOfTextAtSize(line, size);
         const x = align === "right" ? left + width - inset - w : align === "center" ? left + (width - w) / 2 : left;
-        page.drawText(line, { x, y: baseline(top, height, size), size, font, color });
+        font.draw(page, line, { x, y: this.baseline(top, height, size), size, color });
       },
     }));
     const pill = style.pill;
@@ -692,7 +647,7 @@ export function drawDocumentHeader(w: DocumentWriter, header: { logo: PDFImage |
     w.page.drawImage(logo, { x: CONTENT.left - LOGO_MARK.left * width, y: imageTop - imageHeight, width, height: imageHeight });
     w.page.pushOperators(popGraphicsState());
   } else {
-    w.page.drawText(wordmark, { x: CONTENT.left, y: baseline(markTop, markHeight, SIZE.heading), size: SIZE.heading, font: w.fonts.bold, color: COLOR.ink });
+    w.fonts.bold.draw(w.page, wordmark, { x: CONTENT.left, y: w.baseline(markTop, markHeight, SIZE.heading), size: SIZE.heading, color: COLOR.ink });
   }
 
   let y = top - (height - columnHeight) / 2;
@@ -713,11 +668,13 @@ export function drawFooters(w: DocumentWriter, footer: { documentName: string; m
   const font = w.fonts.regular;
   const left = w.fonts.clean(`Stem Examspace  ·  ${footer.documentName}  ·  Made ${londonDate(footer.madeAt)}`);
   const ruleY = PAGE.margin + 14;
+  // The page number ends short of the margin by as much as the font's ink can reach past it, as right-aligned text does.
+  const end = CONTENT.right - font.overhang * SIZE.caption;
   pages.forEach((page, i) => {
     const right = `Page ${i + 1} of ${pages.length}`;
     page.drawLine({ start: { x: CONTENT.left, y: ruleY }, end: { x: CONTENT.right, y: ruleY }, thickness: 0.6, color: COLOR.border });
-    page.drawText(left, { x: CONTENT.left, y: PAGE.margin, size: SIZE.caption, font, color: COLOR.muted });
-    page.drawText(right, { x: CONTENT.right - font.widthOfTextAtSize(right, SIZE.caption), y: PAGE.margin, size: SIZE.caption, font, color: COLOR.muted });
+    font.draw(page, left, { x: CONTENT.left, y: PAGE.margin, size: SIZE.caption, color: COLOR.muted });
+    font.draw(page, right, { x: end - font.widthOfTextAtSize(right, SIZE.caption), y: PAGE.margin, size: SIZE.caption, color: COLOR.muted });
   });
 }
 

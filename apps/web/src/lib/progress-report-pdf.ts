@@ -35,7 +35,6 @@ import {
   DocumentWriter,
   SIZE,
   SPACE,
-  baseline,
   drawDocumentHeader,
   drawFooters,
   drawRoundedRect,
@@ -102,20 +101,21 @@ const ARROW_GAP = 5;
 const ARROW_LENGTH = 9;
 
 /**
- * A trend such as lineSummary's "Grade 5 → 6 → 7", with each arrow drawn as a small muted line (the standard fonts have no
- * arrow), wrapped to `width` between steps.
+ * A trend such as lineSummary's "Grade 5 → 6 → 7", with each arrow drawn as a small muted line (neither the brand font nor
+ * Helvetica has an arrow), wrapped to `width` between steps.
  */
 function trendBlocks(w: DocumentWriter, summary: string, width: number, size: number): Block[] {
   const steps = summary.split("→").map((s) => w.fonts.clean(s.trim()));
   const font = w.fonts.bold;
   const lead = 2 * ARROW_GAP + ARROW_LENGTH;
-  // Each step after the first has an arrow before it; a step that wraps takes its arrow to the start of the new row.
+  // Each step after the first has an arrow before it; a step that wraps takes its arrow to the start of the new row. A row
+  // keeps the font's overhang clear of the edge, as wrapped text does.
   const rows: { text: string; x: number; arrow: boolean }[][] = [[]];
   let x = 0;
   steps.forEach((text, i) => {
     const before = i === 0 ? 0 : lead;
     const textWidth = font.widthOfTextAtSize(text, size);
-    if (rows[rows.length - 1].length > 0 && x + before + textWidth > width) {
+    if (rows[rows.length - 1].length > 0 && x + before + textWidth > width - font.overhang * size) {
       rows.push([]);
       x = 0;
     }
@@ -126,10 +126,11 @@ function trendBlocks(w: DocumentWriter, summary: string, width: number, size: nu
   return rows.map((row) => ({
     height,
     draw: (page, left, top) => {
-      const y = baseline(top, height, size);
+      const y = w.baseline(top, height, size);
       for (const step of row) {
-        if (step.arrow) drawArrow(page, left + step.x - ARROW_GAP - ARROW_LENGTH, y + 0.33 * size);
-        page.drawText(step.text, { x: left + step.x, y, size, font, color: COLOR.ink });
+        // Each arrow at the middle of the figures, which stand as tall as capitals.
+        if (step.arrow) drawArrow(page, left + step.x - ARROW_GAP - ARROW_LENGTH, y + (w.fonts.capHeight / 2) * size);
+        font.draw(page, step.text, { x: left + step.x, y, size, color: COLOR.ink });
       }
     },
   }));
@@ -169,9 +170,9 @@ function topicRow(w: DocumentWriter, score: TopicScore, width: number): Block {
       drawRoundedRect(page, barLeft, middle + 3, filled, 6, 3, { fill: band.solid });
       const text = `${figure(score.percent)}%`;
       const figureRight = barLeft + barWidth + 12 + figureWidth;
-      const textY = baseline(top - pad, first, SIZE.body);
-      page.drawText(text, { x: figureRight - w.measure(text, { bold: true }), y: textY, size: SIZE.body, font: w.fonts.bold, color: COLOR.ink });
-      page.drawText(band.word, { x: figureRight + 12, y: baseline(top - pad, first, SIZE.caption), size: SIZE.caption, font: w.fonts.bold, color: band.deep });
+      const textY = w.baseline(top - pad, first, SIZE.body);
+      w.fonts.bold.draw(page, text, { x: figureRight - w.measure(text, { bold: true }), y: textY, size: SIZE.body, color: COLOR.ink });
+      w.fonts.bold.draw(page, band.word, { x: figureRight + 12, y: w.baseline(top - pad, first, SIZE.caption), size: SIZE.caption, color: band.deep });
     },
   };
 }
@@ -238,7 +239,7 @@ function legendBlocks(w: DocumentWriter, items: ReturnType<typeof legendItem>[],
         } else {
           drawRoundedRect(page, sx + 1, middle + 4.5, swatch - 2, 9, 3, { fill: COLOR.orangeTint, border: COLOR.orange, dash: [2, 1.6] });
         }
-        page.drawText(item.text, { x: sx + swatch + 6, y: baseline(top, height, size), size, font: w.fonts.regular, color: COLOR.muted });
+        w.fonts.regular.draw(page, item.text, { x: sx + swatch + 6, y: w.baseline(top, height, size), size, color: COLOR.muted });
       }
     },
   }));
@@ -284,7 +285,7 @@ function chartCard(w: DocumentWriter, line: ProgressLine, estimate: ReturnType<t
         const y = Y(scaleY(tick));
         page.drawLine({ start: { x: X(gridLeft), y }, end: { x: X(gridRight), y }, thickness: tick === 0 ? 0.9 : 0.6, color: COLOR.border });
         const label = `${tick}%`;
-        page.drawText(label, { x: X(gridLeft - 6) - fonts.regular.widthOfTextAtSize(label, size), y: y - 0.359 * size, size, font: fonts.regular, color: COLOR.muted });
+        fonts.regular.draw(page, label, { x: X(gridLeft - 6) - fonts.regular.widthOfTextAtSize(label, size), y: w.baseline(y, 0, size), size, color: COLOR.muted });
       }
       if (g.cohort.length > 1) {
         const path = g.cohort.map((c, i) => `${i ? "L" : "M"} ${c.x} ${c.y}`).join(" ");
@@ -315,11 +316,11 @@ function chartCard(w: DocumentWriter, line: ProgressLine, estimate: ReturnType<t
           const label = fonts.clean(d.label);
           const width = fonts.bold.widthOfTextAtSize(label, size);
           const at = Math.min(Math.max(x - width / 2, X(gridLeft - 2)), left + plotWidth - width);
-          page.drawText(label, { x: at, y: y + 8, size, font: fonts.bold, color: COLOR.ink });
+          fonts.bold.draw(page, label, { x: at, y: y + 8, size, color: COLOR.ink });
         }
         if ((g.dots.length - 1 - i) % dateStep === 0) {
           const date = shortDate(plotted[i].startsAt);
-          page.drawText(date, { x: x - fonts.regular.widthOfTextAtSize(date, size) / 2, y: Y(CHART_HEIGHT - 8), size, font: fonts.regular, color: COLOR.muted });
+          fonts.regular.draw(page, date, { x: x - fonts.regular.widthOfTextAtSize(date, size) / 2, y: Y(CHART_HEIGHT - 8), size, color: COLOR.muted });
         }
       });
       if (estimate) {
@@ -335,11 +336,10 @@ function chartCard(w: DocumentWriter, line: ProgressLine, estimate: ReturnType<t
           y -= b.height;
         }
         const caption = "Forecast";
-        page.drawText(caption, {
+        fonts.regular.draw(page, caption, {
           x: columnLeft + (FORECAST_COLUMN - fonts.regular.widthOfTextAtSize(caption, size)) / 2,
           y: Y(CHART_HEIGHT - 8),
           size,
-          font: fonts.regular,
           color: COLOR.orangeDeep,
         });
       }
@@ -474,8 +474,9 @@ function lineCardBlocks(w: DocumentWriter, data: ProgressData, line: ProgressLin
 
   const latest = line.points[line.points.length - 1] ?? line.others[line.others.length - 1];
   const value = latest.status !== "present" ? statusText(latest) : latest.grade !== null ? `Grade ${latest.grade}` : percentText(latest);
-  // The figure at title size when it fits on one line (a long grade name steps down a size rather than break).
-  const size = w.measure(w.fonts.clean(value), { size: SIZE.title, bold: true }) <= rightWidth ? SIZE.title : SIZE.heading;
+  // The figure at title size when it fits on one line (a long grade name steps down a size rather than break): measured
+  // against the width bold text wraps to, the column less the font's overhang.
+  const size = w.measure(w.fonts.clean(value), { size: SIZE.title, bold: true }) <= rightWidth - w.fonts.bold.overhang * SIZE.title ? SIZE.title : SIZE.heading;
   const right: Block[] = [
     ...w.text("Latest", rightWidth, { size: SIZE.caption, color: COLOR.muted, align: "right" }),
     ...w.text(value, rightWidth, { size, bold: true, color: COLOR.ink, align: "right" }),
