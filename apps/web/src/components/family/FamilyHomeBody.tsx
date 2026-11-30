@@ -5,6 +5,7 @@ import { STATUS_LABEL, STATUS_TONE } from "@/components/bookings/status";
 import { ChildSwitch } from "@/components/progress/ChildSwitch";
 import { NewNotes } from "@/components/progress/NewNotes";
 import { ProgressCards } from "@/components/progress/ProgressCards";
+import { ReportButton } from "@/components/progress/ReportButton";
 import { FamilyResults } from "@/components/results/FamilyResults";
 import { SITTING_MODE_LABEL } from "@/lib/exam-form";
 import { familyHome, type FamilyBookingRow, type HomeExam } from "@/lib/family-home";
@@ -124,7 +125,11 @@ export async function FamilyHomeBody({ role, searchParams }: { role: "student" |
       {(children === null || (child && (progress === null || !progress.ok || progress.data.points.length > 0))) && (
         <Card title="Your progress">
           {child && progress?.ok ? (
-            <ProgressCards data={progress.data} hrefBase="/account/progress" resultHref={familyResultHref} />
+            <div className="space-y-4">
+              <ProgressCards data={progress.data} hrefBase="/account/progress" resultHref={familyResultHref} />
+              {/* The chosen child's report, made in the browser from what this card shows. */}
+              <ReportButton data={progress.data} />
+            </div>
           ) : (
             <p role="alert" className="text-sm text-red-700">Your progress could not be loaded. Please try again.</p>
           )}

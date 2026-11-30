@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { PDFArray, PDFDocument, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import { SUPABASE_URL, cleanupKeepingRecords, createAccount, signInUI, svc, type TestAccount } from "./admin";
 import type { Login } from "./marking";
 import { LEAD_NOTE, REASON, bookingOf, link, progressHistory, publishAgain, withdrawResults, type History } from "./progress";
@@ -357,6 +358,51 @@ test("a note that is one long unbroken word wraps: no sideways scroll at 390", a
   await page.goto(`/account/results/${latestPhysics}`);
   await expect(page.getByTestId("note")).toHaveCount(1);
   await noSidewaysScroll(page, "the result page with a long note", [390]);
+});
+
+/** The text drawn on a PDF's pages, each piece joined by a space (the standard fonts write text as hex strings). */
+async function pdfText(bytes: Buffer): Promise<string> {
+  const doc = await PDFDocument.load(bytes);
+  let text = "";
+  for (const page of doc.getPages()) {
+    const contents = page.node.Contents();
+    const parts = contents instanceof PDFArray ? contents.asArray().map((ref) => doc.context.lookup(ref)) : [contents];
+    for (const part of parts) {
+      if (!(part instanceof PDFRawStream)) continue;
+      const source = Buffer.from(decodePDFRawStream(part).decode()).toString("latin1");
+      for (const m of source.matchAll(/<([0-9A-Fa-f]*)> Tj/g)) text += `${Buffer.from(m[1], "hex").toString("latin1")} `;
+    }
+  }
+  return text.replace(/\s+/g, " ");
+}
+
+// Phase 4B Task 12: the progress report, made in the browser from the dashboard's data, for the chosen child only.
+test("the parent downloads the progress report: a PDF of the chosen child is saved", async ({ page }) => {
+  await signIn(page, parent);
+  await expect(page).toHaveURL(/\/parent$/);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download progress report" }).click()]);
+  expect(download.suggestedFilename()).toMatch(new RegExp(`^progress-report-${h.first.firstName}-E2EP-${RUN.toUpperCase()}-1-\\d{4}-\\d{2}-\\d{2}\\.pdf$`));
+  const chunks: Buffer[] = [];
+  for await (const c of await download.createReadStream()) chunks.push(c as Buffer);
+  const bytes = Buffer.concat(chunks);
+  expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  // A summary page, then a page each for GCSE Physics and GCSE Maths.
+  expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThanOrEqual(3);
+  const text = await pdfText(bytes);
+  for (const s of ["Progress report", h.first.firstName, `Index number E2EP-${RUN.toUpperCase()}-1`, `GCSE Physics ${RUN}`, `GCSE Maths ${RUN}`, "Grade 6 6 7", "Likely 6 to 7 (estimate)", FORECAST_LABEL, CHART_NOTE]) {
+    expect(text, s).toContain(s);
+  }
+  // The live note is in it, signed; the hidden one, its reason, the other child and every marker are not.
+  expect(text).toContain("NoteTeacher Tester, Physics");
+  for (const secret of [h.second.firstName, "Much", HIDE_REASON, LEAD_NOTE, REASON, ...h.first.physics.flatMap((e) => e.markers.map((m) => m.email))]) {
+    expect(text, secret).not.toContain(secret);
+  }
+
+  // Switched to the other child, the button makes that child's report.
+  await page.getByTestId("child-switch").getByRole("link", { name: h.second.firstName }).click();
+  await expect(page).toHaveURL(/\?child=/);
+  const [second] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download progress report" }).click()]);
+  expect(second.suggestedFilename()).toMatch(new RegExp(`^progress-report-${h.second.firstName}-E2EP-${RUN.toUpperCase()}-2-`));
 });
 
 test("no response on these pages names a marker or a note's hidden reason",async ({ page }) => {
