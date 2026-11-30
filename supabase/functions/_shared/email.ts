@@ -1,6 +1,6 @@
 export type EmailTemplate = "approved" | "rejected" | "invite" | "child_confirm" | "confirm_signup" | "paper_released" | "paper_corrected"
   | "script_receipt" | "script_attention" | "script_rejected" | "script_staff_alert" | "script_marking_alert"
-  | "script_marker_paused" | "results_published" | "remark_done";
+  | "script_marker_paused" | "results_published" | "remark_done" | "note_written";
 
 /** Templates that carry a one-time sign-in link. */
 const LINK_TEMPLATES: readonly EmailTemplate[] = ["invite", "child_confirm", "confirm_signup"];
@@ -21,6 +21,7 @@ const SUBJECTS: Record<EmailTemplate, string> = {
   script_marker_paused: "A marker has been paused",
   results_published: "Results are ready",
   remark_done: "Re-mark finished",
+  note_written: "New note",
 };
 
 /** One line, no markup characters that could break a header. */
@@ -170,6 +171,22 @@ export function remarkDoneEmail(data: Record<string, string>): Mail {
   };
 }
 
+/** 4B: a teacher or tutor wrote a note about a child, to the student and the parents linked to them. The writer's name,
+ * "{subject} teacher" or "tutor", and a link to the progress page only: never the note's text (even if it is handed
+ * over), a mark or the reader's name. */
+export function noteWrittenEmail(data: Record<string, string>): Mail {
+  const author = plain(data.author_name) || "a teacher";
+  const role = data.author_role === "tutor" ? "tutor" : `${plain(data.subject)} teacher`.trim();
+  const site = (Deno.env.get("SITE_URL") ?? "").replace(/\/+$/, "");
+  const link = site ? `${site}/account/progress` : "";
+  return {
+    subject: `${SUBJECTS.note_written} from ${author}`,
+    html: `<p>You have a new note from ${esc(author)}, ${esc(role)}.</p>${
+      link ? `<p><a href="${esc(link)}">${esc(link)}</a></p>` : ""
+    }`,
+  };
+}
+
 /** "We have received your answers": to the student and linked parents when a home submission is received. */
 export function scriptReceiptEmail(data: Record<string, string>): Mail {
   const row = (label: string, v: string | undefined) => (plain(v) ? `<li>${label}: ${esc(plain(v))}</li>` : "");
@@ -281,6 +298,8 @@ function render(template: EmailTemplate, data: Record<string, string>): { subjec
       return resultsPublishedEmail(data);
     case "remark_done":
       return remarkDoneEmail(data);
+    case "note_written":
+      return noteWrittenEmail(data);
   }
   const exam = plain(data.exam);
   let subject = SUBJECTS[template];

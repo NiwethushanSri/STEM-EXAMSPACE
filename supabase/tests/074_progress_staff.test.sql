@@ -316,9 +316,9 @@ select is((select array_agg(x order by x) from (select unnest(pg_temp.codes_of('
   array['not_found', 'not_found'],
   'correctors_students_parents_get_nothing: and a tutor who does not teach the child, and a teacher with no subject, are not_found too');
 select is(array[pg_temp.r('sp_tM') -> 'viewer', pg_temp.sp('corrector', 'stuA'), pg_temp.sr('parA', pg_temp.k('h:2')), pg_temp.ss('stuA', pg_temp.k('h:2'))],
-  array['{"role": "teacher", "can_write_notes": false}'::jsonb, '{"ok": false, "code": "not_found"}'::jsonb, '{"ok": false, "code": "not_found"}'::jsonb,
+  array['{"role": "teacher", "can_write_notes": true}'::jsonb, '{"ok": false, "code": "not_found"}'::jsonb, '{"ok": false, "code": "not_found"}'::jsonb,
         '{"ok": false, "code": "not_found"}'::jsonb],
-  'correctors_students_parents_get_nothing: a refusal holds nothing else; the viewer block names the role and no note rights yet');
+  'correctors_students_parents_get_nothing: a refusal holds nothing else; the viewer block names the role and the right to write notes');
 
 -- ---------------------------------------------------------------------------------------------
 -- staff_see_what_families_see.
@@ -332,7 +332,7 @@ select is(array[(pg_temp.r('my_h2') ? 'remark')::text, (pg_temp.r('my_h2') -> 'r
   'staff_see_what_families_see: staff_result is my_result without its remark block, plus student_id and last_name, whoever of the staff asks');
 select is(array[(pg_temp.f1('stuA', 'result_script_get', pg_temp.k('h:2')) = pg_temp.ss('tM', pg_temp.k('h:2')))::text,
     pg_temp.code(pg_temp.f1('stuA', 'result_script_get', pg_temp.k('h:2'))), jsonb_array_length(pg_temp.ss('tM', pg_temp.k('h:2')) -> 'annotations')::text,
-    (pg_temp.f1('parA', 'my_result_extras', pg_temp.k('h:2')) = pg_temp.se('tM', pg_temp.k('h:2')))::text,
+    (pg_temp.f1('parA', 'my_result_extras', pg_temp.k('h:2')) = (pg_temp.se('tM', pg_temp.k('h:2')) - 'viewer'))::text,
     (pg_temp.paths('stuA', 'result_picture_paths', pg_temp.k('h:2'), pg_temp.pages(pg_temp.k('h:2')))
        = pg_temp.sp_paths('tM', pg_temp.k('h:2')))::text,
     jsonb_array_length(pg_temp.sp_paths('tM', pg_temp.k('h:2')))::text],
@@ -342,7 +342,7 @@ select is(array[((pg_temp.r('sp_admin') - 'viewer') || jsonb_build_object('stude
       = pg_temp.f1('stuA', 'my_progress', pg_temp.uid('stuA')))::text,
     ((pg_temp.sp('owner', 'stuA') - 'viewer') = (pg_temp.r('sp_admin') - 'viewer'))::text, pg_temp.keys(pg_temp.r('sp_admin')),
     pg_temp.keys(pg_temp.r('sp_admin') -> 'viewer')],
-  array['true', 'true', 'more,ok,option_groups,points,series,student,topics,viewer', 'can_write_notes,role'],
+  array['true', 'true', 'more,notes,ok,option_groups,points,series,student,topics,viewer', 'can_write_notes,role'],
   'staff_see_what_families_see: an admin''s staff_progress is my_progress plus the viewer block (and the child''s last name)');
 select is(array[(pg_temp.sr('tM', pg_temp.k('h:1')) ->> 'state'), pg_temp.code(pg_temp.f1('stuB', 'my_result', pg_temp.k('b:1'))),
     pg_temp.sr('tM', pg_temp.k('h:1')) ->> 'rank', pg_temp.sr('tM', pg_temp.k('h:1')) #>> '{cohort,present}'],

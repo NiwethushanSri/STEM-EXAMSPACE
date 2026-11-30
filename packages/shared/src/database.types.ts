@@ -989,6 +989,64 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"note_versions": {
+                  Row: {
+                    "body": string,"made_at": string,"note_id": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"made_at": string,"note_id": string,"version": number
+                  }
+                  Update: {
+                    "body"?: string,"made_at"?: string,"note_id"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "note_versions_note_id_fkey"
+      columns: ["note_id"]
+isOneToOne: false
+      referencedRelation: "notes"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"notes": {
+                  Row: {
+                    "author_id": string | null,"author_name": string,"author_role": Database["public"]['Enums']["app_role"],"booking_id": string | null,"created_at": string,"hidden_at": string | null,"hidden_by": string | null,"hidden_reason": string | null,"id": string,"level": Database["public"]['Enums']["exam_level"],"student_id": string,"subject_id": number,"updated_at": string,"version": number,"withdrawn_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_id"?: string | null,"author_name": string,"author_role": Database["public"]['Enums']["app_role"],"booking_id"?: string | null,"created_at"?: string,"hidden_at"?: string | null,"hidden_by"?: string | null,"hidden_reason"?: string | null,"id"?: string,"level": Database["public"]['Enums']["exam_level"],"student_id": string,"subject_id": number,"updated_at"?: string,"version"?: number,"withdrawn_at"?: string | null
+                  }
+                  Update: {
+                    "author_id"?: string | null,"author_name"?: string,"author_role"?: Database["public"]['Enums']["app_role"],"booking_id"?: string | null,"created_at"?: string,"hidden_at"?: string | null,"hidden_by"?: string | null,"hidden_reason"?: string | null,"id"?: string,"level"?: Database["public"]['Enums']["exam_level"],"student_id"?: string,"subject_id"?: number,"updated_at"?: string,"version"?: number,"withdrawn_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notes_author_id_fkey"
+      columns: ["author_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notes_booking_id_fkey"
+      columns: ["booking_id"]
+isOneToOne: false
+      referencedRelation: "bookings"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notes_student_id_fkey"
+      columns: ["student_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notes_subject_id_fkey"
+      columns: ["subject_id"]
+isOneToOne: false
+      referencedRelation: "subjects"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"page_annotations": {
                   Row: {
                     "created_at": string,"deleted_at": string | null,"id": string,"kind": string,"marking_id": string,"page_id": string,"page_rotation": number,"points": Json | null,"question_id": string | null,"text": string | null,"x": number,"y": number
@@ -1539,14 +1597,14 @@ isOneToOne: false
                   ]
                 },"script_notices": {
                   Row: {
-                    "alert_id": string | null,"attempts": number,"booking_id": string | null,"claimed_at": string | null,"created_at": string,"dedupe_key": string | null,"exam_id": string | null,"exception_id": string | null,"exception_kind": string | null,"group_id": string | null,"id": number,"kind": string,"script_id": string | null,"sent_at": string | null,"skipped_at": string | null,"submission_id": string | null,"script_notice_content": Json | null,"script_notice_count": number | null,"script_notice_recipients": Json | null
+                    "alert_id": string | null,"attempts": number,"booking_id": string | null,"claimed_at": string | null,"created_at": string,"dedupe_key": string | null,"exam_id": string | null,"exception_id": string | null,"exception_kind": string | null,"group_id": string | null,"id": number,"kind": string,"note_id": string | null,"script_id": string | null,"sent_at": string | null,"skipped_at": string | null,"submission_id": string | null,"script_notice_content": Json | null,"script_notice_count": number | null,"script_notice_recipients": Json | null
                   }
                   ComputedFields: "script_notice_content" | "script_notice_count" | "script_notice_recipients"
                   Insert: {
-                    "alert_id"?: string | null,"attempts"?: number,"booking_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"dedupe_key"?: string | null,"exam_id"?: string | null,"exception_id"?: string | null,"exception_kind"?: string | null,"group_id"?: string | null,"id"?: never,"kind": string,"script_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"submission_id"?: string | null
+                    "alert_id"?: string | null,"attempts"?: number,"booking_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"dedupe_key"?: string | null,"exam_id"?: string | null,"exception_id"?: string | null,"exception_kind"?: string | null,"group_id"?: string | null,"id"?: never,"kind": string,"note_id"?: string | null,"script_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"submission_id"?: string | null
                   }
                   Update: {
-                    "alert_id"?: string | null,"attempts"?: number,"booking_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"dedupe_key"?: string | null,"exam_id"?: string | null,"exception_id"?: string | null,"exception_kind"?: string | null,"group_id"?: string | null,"id"?: never,"kind"?: string,"script_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"submission_id"?: string | null
+                    "alert_id"?: string | null,"attempts"?: number,"booking_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"dedupe_key"?: string | null,"exam_id"?: string | null,"exception_id"?: string | null,"exception_kind"?: string | null,"group_id"?: string | null,"id"?: never,"kind"?: string,"note_id"?: string | null,"script_id"?: string | null,"sent_at"?: string | null,"skipped_at"?: string | null,"submission_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -1566,6 +1624,12 @@ isOneToOne: false
       columns: ["exception_id"]
 isOneToOne: false
       referencedRelation: "script_exceptions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "script_notices_note_id_fkey"
+      columns: ["note_id"]
+isOneToOne: false
+      referencedRelation: "notes"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "script_notices_script_id_fkey"
@@ -2733,6 +2797,27 @@ isOneToOne: false
                            },
 "normalise_index":
 { Args: { "p_raw": string }; Returns: string
+                           },
+"note_body":
+{ Args: { "p_body": string }; Returns: string
+                           },
+"note_edit":
+{ Args: { "p_body": string,"p_note": string }; Returns: Json
+                           },
+"note_hide":
+{ Args: { "p_note": string,"p_reason": string }; Returns: Json
+                           },
+"note_may_write":
+{ Args: { "p_level": Database["public"]['Enums']["exam_level"],"p_student": string,"p_subject": number }; Returns: boolean
+                           },
+"note_withdraw":
+{ Args: { "p_note": string }; Returns: Json
+                           },
+"note_write":
+{ Args: { "p_body": string,"p_booking": string,"p_level": string,"p_student": string,"p_subject": number }; Returns: Json
+                           },
+"notes_json":
+{ Args: { "p_booking": string,"p_every_subject": boolean,"p_student": string,"p_view": string }; Returns: Json
                            },
 "paper_access_code":
 { Args: { "p_actor": string,"p_booking": Omit<Database["public"]['Tables']["bookings"]['Row'], Database["public"]['Tables']["bookings"]['ComputedFields']>,"p_exam": Omit<Database["public"]['Tables']["exams"]['Row'], Database["public"]['Tables']["exams"]['ComputedFields']>,"p_kind": Database["public"]['Enums']["paper_download_kind"],"p_now": string }; Returns: string
