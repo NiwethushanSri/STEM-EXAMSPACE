@@ -369,7 +369,7 @@ async function asUser<T>(who: Login, fn: (client: SupabaseClient) => Promise<T>)
   try {
     return await fn(client);
   } finally {
-    await client.auth.signOut();
+    await client.auth.signOut({ scope: "local" }); // local: the same person signed in the browser stays signed in
   }
 }
 
@@ -500,7 +500,7 @@ export async function takeBackPieces(admin: Login, unitIds: string[], reason: st
     const r = await client.rpc("marking_take_back", { p_units: unitIds, p_reason: reason });
     if (r.error || r.data?.ok !== true) throw new Error(`take back failed: ${r.error?.message ?? JSON.stringify(r.data)}`);
   } finally {
-    await client.auth.signOut();
+    await client.auth.signOut({ scope: "local" }); // local: the same person signed in the browser stays signed in
   }
 }
 
@@ -652,7 +652,7 @@ export async function setPaperHiddenAreas(admin: Login, paperId: string, areas: 
     if (r.error || r.data?.ok !== true) throw new Error(`hidden areas failed: ${r.error?.message ?? JSON.stringify(r.data)}`);
     return Number(r.data.remask_queued);
   } finally {
-    await client.auth.signOut();
+    await client.auth.signOut({ scope: "local" }); // local: the same person signed in the browser stays signed in
   }
 }
 
