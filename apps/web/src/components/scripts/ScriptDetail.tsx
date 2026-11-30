@@ -396,7 +396,7 @@ export function ScriptDetailView({ detail }: { detail: ScriptDetail }) {
       </Card>
 
       <Card title="Versions">
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Versions of the script</caption>
             <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">

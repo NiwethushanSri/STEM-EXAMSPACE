@@ -14,7 +14,7 @@ export function ScriptList({ items, more }: { items: ScriptListItem[]; more: boo
   }
   return (
     <div className="space-y-2">
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full text-left text-sm" data-testid="script-list">
           <caption className="sr-only">Scripts</caption>
           <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
