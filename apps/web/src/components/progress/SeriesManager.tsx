@@ -4,32 +4,92 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, Card } from "@/components/AppShell";
 import { inputClass, labelClass } from "@/components/AuthLayout";
-import { SERIES_NAME_MAX, seriesNameProblem, type ProgressResult, type SeriesOption } from "@/lib/levels-series";
+import {
+  NOBODY_TO_TELL,
+  SERIES_NAME_MAX,
+  alreadyToldText,
+  seriesNameProblem,
+  tellParentsQuestion,
+  type ProgressResult,
+  type SeriesOption,
+  type TellPreview,
+} from "@/lib/levels-series";
 
-/** The admin series page: add a series, rename one, mark one finished or reopen it. */
+const GENERIC = "Something went wrong. Please try again.";
+
+type TellResult = { ok: true; message: string } | { ok: false; message: string; preview?: TellPreview };
+/** "Tell parents" open on one finished series: the count the admin is asked about, and why it was asked again. */
+type Telling = { id: string; preview: TellPreview; changed?: string };
+
+/** The admin series page: add a series, rename one, mark one finished or reopen it, and on a finished series tell the
+ * parents that the progress report now includes it (after seeing how many children's parents will be emailed). */
 export function SeriesManager({
   series,
   more,
   failed,
   save,
   finish,
+  preview,
+  tell,
 }: {
   series: SeriesOption[];
   more: boolean;
   failed: boolean;
   save: (id: string | null, name: string) => Promise<ProgressResult>;
   finish: (id: string, finished: boolean) => Promise<ProgressResult>;
+  preview: (id: string) => Promise<{ ok: true; preview: TellPreview } | { ok: false; message: string }>;
+  tell: (id: string, children: number) => Promise<TellResult>;
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [notice, setNotice] = useState<ProgressResult | null>(null);
+  const [telling, setTelling] = useState<Telling | null>(null);
   const [busy, setBusy] = useState(false);
   const [, startTransition] = useTransition();
+
+  /** Opens "Tell parents" on a series with the count the database gives now. */
+  function askTell(id: string) {
+    setBusy(true);
+    setNotice(null);
+    setTelling(null);
+    startTransition(async () => {
+      try {
+        const res = await preview(id);
+        if (res.ok) setTelling({ id, preview: res.preview });
+        else setNotice(res);
+      } catch {
+        setNotice({ ok: false, message: GENERIC });
+      }
+      setBusy(false);
+    });
+  }
+
+  /** Tells the parents with the count shown; a changed count is shown with its sentence, to be confirmed again. */
+  function confirmTell(t: Telling) {
+    setBusy(true);
+    setNotice(null);
+    startTransition(async () => {
+      let res: TellResult;
+      try {
+        res = await tell(t.id, t.preview.children);
+      } catch {
+        res = { ok: false, message: GENERIC };
+      }
+      setBusy(false);
+      if (!res.ok && res.preview) {
+        setTelling({ id: t.id, preview: res.preview, changed: res.message });
+        return;
+      }
+      setTelling(null);
+      setNotice(res.ok ? { ok: true, message: res.message } : { ok: false, message: res.message });
+    });
+  }
 
   function run(fn: () => Promise<ProgressResult>, done?: () => void) {
     setBusy(true);
     setNotice(null);
+    setTelling(null);
     startTransition(async () => {
       let res: ProgressResult;
       try {
@@ -179,7 +239,20 @@ export function SeriesManager({
                       >
                         {s.finished ? "Reopen" : "Finished"}
                       </button>
+                      {s.finished && telling?.id !== s.id && (
+                        <button
+                          type="button"
+                          onClick={() => askTell(s.id)}
+                          disabled={busy}
+                          className="min-h-11 rounded border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50 disabled:opacity-60"
+                        >
+                          Tell parents
+                        </button>
+                      )}
                     </div>
+                    {telling?.id === s.id && (
+                      <TellPanel telling={telling} busy={busy} onConfirm={() => confirmTell(telling)} onCancel={() => setTelling(null)} />
+                    )}
                   </>
                 )}
               </li>
@@ -187,6 +260,45 @@ export function SeriesManager({
           </ul>
         )}
       </Card>
+    </div>
+  );
+}
+
+/** The question before the emails go: how many children's parents will be emailed (and how many were told before), then
+ * "Tell parents" or Cancel. When the count changed since it was shown, the sentence says so above the new count. */
+function TellPanel({ telling, busy, onConfirm, onCancel }: { telling: Telling; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
+  const { children, alreadyTold } = telling.preview;
+  return (
+    <div data-testid="tell-parents" className="basis-full space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+      {telling.changed && (
+        <p role="alert" className="rounded border border-amber-200 bg-amber-50 p-2 text-amber-900">
+          {telling.changed}
+        </p>
+      )}
+      <p data-testid="tell-parents-question" className="font-medium text-slate-900">
+        {children > 0 ? tellParentsQuestion(children) : NOBODY_TO_TELL}
+      </p>
+      {alreadyTold > 0 && <p className="text-slate-600">{alreadyToldText(alreadyTold)}</p>}
+      <div className="flex flex-wrap gap-2">
+        {children > 0 && (
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={busy}
+            className="min-h-11 rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+          >
+            Tell parents
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={busy}
+          className="min-h-11 rounded border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-50 disabled:opacity-60"
+        >
+          {children > 0 ? "Cancel" : "Close"}
+        </button>
+      </div>
     </div>
   );
 }

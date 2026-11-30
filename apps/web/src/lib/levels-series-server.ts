@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { isExamLevel, seriesMessageFor, type ExamLevel } from "@stem/shared";
 import { createClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/uuid";
-import { parseSeriesList, seriesNameProblem, type ProgressResult, type SeriesOption } from "@/lib/levels-series";
+import { parseSeriesList, parseTellPreview, seriesNameProblem, tellParentsDone, type ProgressResult, type SeriesOption, type TellPreview } from "@/lib/levels-series";
 
 /**
  * Series, and the level and series of an exam, as the staff pages use them. The database decides who may read or change
@@ -82,4 +82,34 @@ export async function setLevelSeries(examId: string, level: string | null, serie
   revalidatePath(`/teacher/exams/${examId}/structure`);
   refresh();
   return { ok: true, message: "Level and series saved." };
+}
+
+/** How many children's parents the next "Tell parents" would email (finished series only; the database says so). */
+export async function tellParentsPreview(id: string): Promise<{ ok: true; preview: TellPreview } | { ok: false; message: string }> {
+  if (!isUuid(id)) return { ok: false, message: GENERIC };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("series_tell_parents_preview", { p_series: id });
+  if (!answered(data, error)) return { ok: false, message: seriesMessageFor(error ? undefined : codeOf(data)) };
+  const preview = parseTellPreview(data);
+  return preview ? { ok: true, preview } : { ok: false, message: GENERIC };
+}
+
+/**
+ * Tells the parents: one email per child, queued, with the count the admin confirmed. When that count is no longer right
+ * (a result was published or withdrawn meanwhile), says so and brings the new count, so the page can ask again.
+ */
+export async function tellParents(id: string, children: number): Promise<{ ok: true; message: string } | { ok: false; message: string; preview?: TellPreview }> {
+  if (!isUuid(id) || typeof children !== "number" || !Number.isInteger(children) || children < 0) return { ok: false, message: GENERIC };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("series_tell_parents", { p_series: id, p_children: children });
+  if (!answered(data, error)) {
+    const code = error ? undefined : codeOf(data);
+    const message = seriesMessageFor(code);
+    if (code !== "count_changed") return { ok: false, message };
+    const again = await tellParentsPreview(id);
+    return again.ok ? { ok: false, message, preview: again.preview } : { ok: false, message };
+  }
+  const queued = (data as { queued?: unknown }).queued;
+  if (typeof queued !== "number" || !Number.isInteger(queued) || queued < 0) return { ok: false, message: GENERIC };
+  return { ok: true, message: tellParentsDone(queued) };
 }

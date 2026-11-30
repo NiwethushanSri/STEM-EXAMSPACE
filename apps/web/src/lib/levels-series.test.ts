@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderSeries, parseSeriesList, seriesNameProblem } from "./levels-series";
+import { NOBODY_TO_TELL, orderSeries, parseSeriesList, parseTellPreview, seriesNameProblem, tellParentsDone, tellParentsQuestion } from "./levels-series";
 
 const A = "11111111-2222-3333-4444-555555555555";
 const B = "66666666-2222-3333-4444-555555555555";
@@ -64,5 +64,31 @@ describe("seriesNameProblem", () => {
     expect(seriesNameProblem("abc")).toBeNull();
     expect(seriesNameProblem("x".repeat(80))).toBeNull();
     expect(seriesNameProblem("x".repeat(81))).not.toBeNull();
+  });
+});
+
+describe("Tell parents", () => {
+  it("reads the preview as series_tell_parents_preview sends it, and nothing else", () => {
+    expect(parseTellPreview({ ok: true, children: 12, parents: 15, already_told: 3 })).toEqual({ children: 12, parents: 15, alreadyTold: 3 });
+    expect(parseTellPreview({ ok: true, children: 0, parents: 0, already_told: 0 })).toEqual({ children: 0, parents: 0, alreadyTold: 0 });
+    for (const bad of [
+      null,
+      [],
+      { ok: false, code: "forbidden" },
+      { ok: true, children: -1, parents: 0, already_told: 0 },
+      { ok: true, children: 1.5, parents: 2, already_told: 0 },
+      { ok: true, children: "1", parents: 2, already_told: 0 },
+      { ok: true, children: 1, parents: 2 },
+    ]) {
+      expect(parseTellPreview(bad)).toBeNull();
+    }
+  });
+
+  it("says how many children's parents will be emailed, and how many were queued", () => {
+    expect(tellParentsQuestion(12)).toBe("This will email the parents of 12 children.");
+    expect(tellParentsQuestion(1)).toBe("This will email the parents of 1 child.");
+    expect(tellParentsDone(12)).toBe("Queued emails to the parents of 12 children.");
+    expect(tellParentsDone(1)).toBe("Queued emails to the parents of 1 child.");
+    expect(tellParentsDone(0)).toBe(NOBODY_TO_TELL);
   });
 });

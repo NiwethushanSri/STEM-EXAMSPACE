@@ -28,6 +28,8 @@ vi.mock("@/lib/exam-structure-server", () => structure);
 const progress = vi.hoisted(() => ({
   saveSeries: vi.fn(),
   finishSeries: vi.fn(),
+  tellParentsPreview: vi.fn(),
+  tellParents: vi.fn(),
   setLevelSeries: vi.fn(),
   saveTopic: vi.fn(),
   reorderTopics: vi.fn(),
@@ -230,7 +232,9 @@ describe("level, series and topic actions (4B Task 3)", () => {
     await expect(a.saveSeriesAction(null, "Summer mocks 2027")).rejects.toThrow("NEXT_REDIRECT");
     await expect(a.saveSeriesAction(UUID, "Summer mocks 2027")).rejects.toThrow("NEXT_REDIRECT");
     await expect(a.finishSeriesAction(UUID, true)).rejects.toThrow("NEXT_REDIRECT");
-    expect(state.calls).toHaveLength(3);
+    await expect(a.tellParentsPreviewAction(UUID)).rejects.toThrow("NEXT_REDIRECT");
+    await expect(a.tellParentsAction(UUID, 3)).rejects.toThrow("NEXT_REDIRECT");
+    expect(state.calls).toHaveLength(5);
     expect(state.calls.every((c) => c.join() === "admin,owner")).toBe(true);
     expect(touched()).toBe(false);
     expect(createClient).not.toHaveBeenCalled();

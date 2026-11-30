@@ -36,3 +36,36 @@ export function seriesNameProblem(name: string): string | null {
   const n = name.trim().length;
   return n >= SERIES_NAME_MIN && n <= SERIES_NAME_MAX ? null : `Give the series a name of ${SERIES_NAME_MIN} to ${SERIES_NAME_MAX} characters.`;
 }
+
+/** series_tell_parents_preview's answer: the children the next press would tell, their distinct parents, and the children
+ * told before. */
+export type TellPreview = { children: number; parents: number; alreadyTold: number };
+
+const count = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+
+/** The preview as the page holds it; null for anything but the shape the database sends. */
+export function parseTellPreview(raw: unknown): TellPreview | null {
+  if (!isRecord(raw) || raw.ok !== true) return null;
+  const { children, parents, already_told: alreadyTold } = raw;
+  return count(children) && count(parents) && count(alreadyTold) ? { children, parents, alreadyTold } : null;
+}
+
+const childrenText = (n: number) => `${n} ${n === 1 ? "child" : "children"}`;
+
+/** What the admin is asked before the emails go: "This will email the parents of 12 children." */
+export function tellParentsQuestion(children: number): string {
+  return `This will email the parents of ${childrenText(children)}.`;
+}
+
+/** When nobody is left to tell (all told before, or no parent linked). */
+export const NOBODY_TO_TELL = "There are no parents to email for this series.";
+
+/** What the admin is told once the emails are queued (one email per child, to that child's parents). */
+export function tellParentsDone(queued: number): string {
+  return queued === 0 ? NOBODY_TO_TELL : `Queued emails to the parents of ${childrenText(queued)}.`;
+}
+
+/** "The parents of 3 children were told before." */
+export function alreadyToldText(n: number): string {
+  return `The parents of ${childrenText(n)} were told before and are not emailed again.`;
+}

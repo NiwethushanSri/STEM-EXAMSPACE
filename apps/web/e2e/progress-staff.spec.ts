@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { SUPABASE_URL, cleanupKeepingRecords, createAccount, signInUI, svc, type TestAccount } from "./admin";
 import type { Login } from "./marking";
-import { LEAD_NOTE, REASON, bookingOf, progressHistory, type History } from "./progress";
+import { LEAD_NOTE, REASON, bookingOf, link, progressHistory, type History } from "./progress";
 import { noSidewaysScroll } from "./scripts";
 
 // What staff read of a child's progress and results (Phase 4B Task 8): a Maths teacher's "Results" list, an exam's names and
@@ -305,6 +305,42 @@ test("the tutor may write on the child's Physics line, and an admin reads notes 
   const gone = page.getByTestId("note").filter({ hasText: "Keep going with Waves." });
   await expect(gone.getByTestId("note-withdrawn")).toHaveText("Withdrawn by the writer");
   await expect(gone.getByRole("button")).toHaveCount(0);
+});
+
+// Phase 4B Task 12: "Tell parents" on /admin/series. The first child's first Physics exam is in the run's series; once a
+// parent is linked, that is one child to tell. Email is off on the local stack, so the notice is queued and nothing is sent.
+test("the admin finishes the series, sees how many will be emailed, tells parents and is told how many were queued", async ({ page }) => {
+  const told = await createAccount({ role: "parent", status: "active", firstName: "Told" });
+  await link(told, h.first.account.id);
+  await signIn(page, h.admin, /\/admin$/);
+  await page.goto("/admin/series");
+  const row = page.getByRole("listitem").filter({ hasText: h.seriesName });
+  await expect(row).toHaveCount(1);
+  // Only a finished series can be told about.
+  await expect(row.getByRole("button", { name: "Tell parents" })).toHaveCount(0);
+  await row.getByRole("button", { name: "Finished" }).click();
+  await expect(page.getByText("Series marked finished.")).toBeVisible();
+
+  await row.getByRole("button", { name: "Tell parents" }).click();
+  const panel = row.getByTestId("tell-parents");
+  await expect(panel.getByTestId("tell-parents-question")).toHaveText("This will email the parents of 1 child.");
+  await noSidewaysScroll(page, "the series page asking to tell parents", WIDTHS);
+  await panel.getByRole("button", { name: "Tell parents" }).click();
+  await expect(page.getByText("Queued emails to the parents of 1 child.")).toBeVisible();
+  await expect(row.getByTestId("tell-parents")).toHaveCount(0);
+
+  // One notice for the child and the series, waiting for the sender.
+  const series = (await svc().from("exam_series").select("id").eq("name", h.seriesName).single()).data!.id as string;
+  const notices = await svc().from("script_notices").select("id, student_id").eq("kind", "report_ready").eq("series_id", series);
+  expect(notices.data).toEqual([expect.objectContaining({ student_id: h.first.account.id })]);
+
+  // Pressing again finds nobody new to tell, and offers nothing to send.
+  await row.getByRole("button", { name: "Tell parents" }).click();
+  await expect(panel.getByTestId("tell-parents-question")).toHaveText("There are no parents to email for this series.");
+  await expect(panel).toContainText("The parents of 1 child were told before and are not emailed again.");
+  await expect(panel.getByRole("button", { name: "Tell parents" })).toHaveCount(0);
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(row.getByTestId("tell-parents")).toHaveCount(0);
 });
 
 test("no response on these pages carries a fee, a re-mark or a marker's name", async () => {
