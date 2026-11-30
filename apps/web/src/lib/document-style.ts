@@ -22,19 +22,7 @@
  * lib/document-fonts), and is measured and drawn with a `DocumentFont`, never with pdf-lib's fonts directly.
  */
 
-import {
-  LineCapStyle,
-  PDFDocument,
-  clip,
-  endPath,
-  popGraphicsState,
-  pushGraphicsState,
-  rectangle,
-  rgb,
-  type PDFImage,
-  type PDFPage,
-  type RGB,
-} from "pdf-lib";
+import { LineCapStyle, PDFDocument, rgb, type PDFImage, type PDFPage, type RGB } from "pdf-lib";
 import { loadFonts, type DocumentFont, type DocumentFonts } from "@/lib/document-fonts";
 
 const hex = (value: string): RGB =>
@@ -596,10 +584,11 @@ export class DocumentWriter {
 // The logo, the header and the footer
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The logo, as the site serves it (apps/web/public). */
-export const LOGO_URL = "/images/stem-examspace-logo.png";
-/** Where the mark sits inside the logo file, as fractions of its width and height: the rest is a white margin. */
-const LOGO_MARK = { left: 98 / 1062, top: 34 / 369, right: 964 / 1062, bottom: 343 / 369 };
+/** The documents' copy of the logo, as the site serves it (apps/web/public), made once from the site's logo (R39): cropped
+ * to the mark (its white margin trimmed, so the mark lines up with the text), 541 pixels wide (over 300 dpi at the size it
+ * is drawn), its near-white speckle made white and each colour within one level of the original, so that it compresses.
+ * The site's own file has nearly four times the pixels and was nine-tenths of every document's size. */
+export const LOGO_URL = "/images/stem-examspace-logo-document.png";
 /** How tall the mark is drawn. */
 const LOGO_HEIGHT = 42;
 
@@ -607,25 +596,25 @@ const LOGO_HEIGHT = 42;
 export async function embedLogo(doc: PDFDocument): Promise<PDFImage | null> {
   try {
     const response = await fetch(LOGO_URL);
-    if (!response.ok) return null;
+    if (!response.ok) throw new Error(`the logo answered ${response.status}`);
     return await doc.embedPng(new Uint8Array(await response.arrayBuffer()));
   } catch {
+    // A trace that the logo was not used, and nothing else.
+    console.warn("The logo could not be loaded, so this document sets the name in type.");
     return null;
   }
 }
 
 /**
- * The first page's header: the logo top left (its white margin trimmed, so the mark lines up with the text), the
- * document's title and then `lines` (the child's name, their index number) set right beside it, then a thin Logo Blue
- * rule across the page. Whichever side is shorter is centred against the other. The cursor ends under the rule.
+ * The first page's header: the logo top left, the document's title and then `lines` (the child's name, their index
+ * number) set right beside it, then a thin Logo Blue rule across the page. Whichever side is shorter is centred against
+ * the other. The cursor ends under the rule.
  */
 export function drawDocumentHeader(w: DocumentWriter, header: { logo: PDFImage | null; title: string; lines: { text: string; style?: TextStyle }[] }): void {
   const top = w.y;
   const { logo } = header;
   const wordmark = "Stem Examspace";
-  const markWidth = logo
-    ? (LOGO_HEIGHT / ((LOGO_MARK.bottom - LOGO_MARK.top) * logo.height)) * (LOGO_MARK.right - LOGO_MARK.left) * logo.width
-    : w.measure(wordmark, { size: SIZE.heading, bold: true });
+  const markWidth = logo ? (LOGO_HEIGHT * logo.width) / logo.height : w.measure(wordmark, { size: SIZE.heading, bold: true });
   const markHeight = logo ? LOGO_HEIGHT : lineHeight(SIZE.heading);
 
   const columnLeft = CONTENT.left + markWidth + 24;
@@ -639,13 +628,7 @@ export function drawDocumentHeader(w: DocumentWriter, header: { logo: PDFImage |
 
   const markTop = top - (height - markHeight) / 2;
   if (logo) {
-    const scale = LOGO_HEIGHT / ((LOGO_MARK.bottom - LOGO_MARK.top) * logo.height);
-    const width = logo.width * scale;
-    const imageHeight = logo.height * scale;
-    const imageTop = markTop + LOGO_MARK.top * imageHeight;
-    w.page.pushOperators(pushGraphicsState(), rectangle(CONTENT.left, markTop - LOGO_HEIGHT, markWidth, LOGO_HEIGHT), clip(), endPath());
-    w.page.drawImage(logo, { x: CONTENT.left - LOGO_MARK.left * width, y: imageTop - imageHeight, width, height: imageHeight });
-    w.page.pushOperators(popGraphicsState());
+    w.page.drawImage(logo, { x: CONTENT.left, y: markTop - LOGO_HEIGHT, width: markWidth, height: LOGO_HEIGHT });
   } else {
     w.fonts.bold.draw(w.page, wordmark, { x: CONTENT.left, y: w.baseline(markTop, markHeight, SIZE.heading), size: SIZE.heading, color: COLOR.ink });
   }

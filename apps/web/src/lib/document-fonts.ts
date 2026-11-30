@@ -9,9 +9,17 @@
  * in one font are one run, and each run starts where the last one ended. It measures a string the same way, as the sum
  * of its runs. The fonts are embedded as subsets, so a document carries only the glyphs it draws.
  *
- * The files are fetched from the site once a page, when the first document is made, and fontkit (which pdf-lib needs to
- * embed them) is loaded only then. If any file cannot be fetched or embedded, the documents are made in the standard
- * Helvetica and Helvetica-Bold instead, which draw Windows Latin-1 (WinAnsi) only.
+ * Kerning (R38): fontkit lays each run out as the font says, with the font's pair kerning, and the run is measured and
+ * drawn as laid out. A string is drawn as one PDF text object: each run is shown with TJ, its glyph ids with a number
+ * between two of them wherever the font kerns the pair, so the text copies out of a viewer as it was written, with no
+ * stray spaces. Where the font sets a combining mark over its letter (an "m" with a grave accent, which no letter holds),
+ * the mark is moved over by such numbers and raised with the text rise. There is no kerning between two runs, as they are
+ * in different fonts. Helvetica is drawn unkerned, as before.
+ *
+ * The files are fetched from the site once a page, when the first document is made, and read once; fontkit (which
+ * pdf-lib needs to embed them) is loaded only then. A file that has not come within 15 s is given up. If any file cannot
+ * be fetched, read or embedded, the documents are made in the standard Helvetica and Helvetica-Bold instead, which draw
+ * Windows Latin-1 (WinAnsi) only, and the browser's console says so.
  *
  * How text is made drawable (`clean`):
  *   - it is normalised to NFC first, so a name typed with combining accents (an "s" then an acute) becomes the letters
@@ -25,10 +33,39 @@
  *   - a tab becomes a space, and line breaks are kept for the wrapping to read.
  */
 
-import { StandardFonts, type PDFDocument, type PDFFont, type PDFPage, type RGB } from "pdf-lib";
+import {
+  PDFArray,
+  PDFHexString,
+  PDFNumber,
+  PDFOperator,
+  PDFOperatorNames,
+  StandardFonts,
+  beginText,
+  endText,
+  popGraphicsState,
+  pushGraphicsState,
+  rgb,
+  setFillingColor,
+  setFontAndSize,
+  setTextMatrix,
+  setTextRise,
+  showText,
+  type PDFDocument,
+  type PDFFont,
+  type PDFName,
+  type PDFPage,
+  type RGB,
+} from "pdf-lib";
 
 /** The fontkit pdf-lib registers to embed a font file. */
 type Fontkit = Parameters<PDFDocument["registerFontkit"]>[0];
+/** A font file as fontkit reads it: what lays a run out, kerning and all. */
+type LayoutFont = ReturnType<Fontkit["create"]>;
+
+/** The font's own features (its pair kerning among them) less its contextual alternates, which draw a hyphen after a digit
+ * as a minus sign: index numbers and exam codes print exactly as typed ("SE-2026-0042"), for people who read them off the
+ * paper and type them in (R36). Used both to embed the fonts and to lay their runs out. */
+const FEATURES = { calt: false };
 
 /** How far, in em, a letter's ink can reach past its advance width, by weight. Plus Jakarta Sans: î, ĩ, ĭ, ȋ and the
  * Vietnamese Ư reach 0.063 em in regular and 0.087 em in bold (its bold "f" stays inside its advance), measured from
@@ -40,15 +77,56 @@ const HELVETICA_OVERHANG = { regular: 0, bold: 0.06 };
 /** Helvetica's capital height, in em (718 of 1000). */
 const HELVETICA_CAP_HEIGHT = 0.718;
 
+/** Characters next to each other drawn in one font of a stack. */
+type Run = { font: PDFFont; text: string };
+
+/** A glyph of a run as the font lays it out, in thousandths of an em (the unit of a PDF font's widths): its own width
+ * (its /W width in the PDF), how far it moves the pen on (that width with the font's kerning before the next glyph), and
+ * how far it is moved from the pen (a combining mark, set over the letter before it). */
+type PlacedGlyph = { width: number; advance: number; dx: number; dy: number };
+
+/** A run measured: its width at 1 pt (a width is in proportion to the size) and, in a font that kerns, its glyphs as
+ * laid out. */
+type Layout = { width: number; glyphs?: PlacedGlyph[] };
+
+/** A run as fontkit lays it out, with the documents' features (the font's kerning among them). */
+function layOut(font: LayoutFont, text: string): Layout {
+  const { glyphs, positions } = font.layout(text, FEATURES);
+  const em = 1000 / font.unitsPerEm;
+  const placed = glyphs.map((glyph, i) => ({
+    width: glyph.advanceWidth * em,
+    advance: positions[i].xAdvance * em,
+    dx: positions[i].xOffset * em,
+    dy: positions[i].yOffset * em,
+  }));
+  return { width: placed.reduce((sum, g) => sum + g.advance, 0) / 1000, glyphs: placed };
+}
+
+/** TJ: shows glyph ids (hex) with adjustments between them (numbers, in thousandths of an em, taken off the pen). */
+function showAdjusted(page: PDFPage, items: (string | number)[]): PDFOperator {
+  const array = PDFArray.withContext(page.doc.context);
+  for (const item of items) array.push(typeof item === "string" ? PDFHexString.of(item) : PDFNumber.of(item));
+  return PDFOperator.of(PDFOperatorNames.ShowTextAdjusted, [array]);
+}
+
+const BLACK = rgb(0, 0, 0);
+
 /** One weight of the document font: a stack of fonts that measures and draws text run by run (the top of this file). */
 export class DocumentFont {
   private readonly characters: ReadonlySet<number>[];
+  /** Each run measured, by its font and text: wrapping and drawing measure the same text again and again. */
+  private readonly layouts = new Map<string, Layout>();
+  /** The name each font goes by on each page it is drawn on. */
+  private readonly names = new WeakMap<PDFPage, Map<PDFFont, PDFName>>();
 
   constructor(
     private readonly stack: PDFFont[],
     /** How far, in em, a glyph's ink can reach past its advance width: text keeps that much from the right edge of its
      * box, so its ink never crosses a margin. */
     readonly overhang: number,
+    /** The fonts that lay out the stack's runs, kerned, one for each font of the stack; none for Helvetica, which is
+     * drawn unkerned. */
+    private readonly layoutFonts: LayoutFont[] = [],
   ) {
     this.characters = stack.map((font) => new Set(font.getCharacterSet()));
   }
@@ -59,8 +137,8 @@ export class DocumentFont {
   }
 
   /** Clean text as runs, each in the first font of the stack that has its characters. */
-  private runs(text: string): { font: PDFFont; text: string }[] {
-    const runs: { font: PDFFont; text: string }[] = [];
+  private runs(text: string): Run[] {
+    const runs: Run[] = [];
     for (const ch of text) {
       const code = ch.codePointAt(0) as number;
       const font = this.stack[Math.max(0, this.characters.findIndex((set) => set.has(code)))];
@@ -71,31 +149,78 @@ export class DocumentFont {
     return runs;
   }
 
-  /** A run's width at 1 pt (a width is in proportion to the size). Kept, as wrapping and drawing measure the same text
-   * again and again, and pdf-lib lays a run out with fontkit each time it measures one. */
-  private runWidth(run: { font: PDFFont; text: string }): number {
-    const key = `${this.stack.indexOf(run.font)}:${run.text}`;
-    let width = this.widths.get(key);
-    if (width === undefined) {
-      width = run.font.widthOfTextAtSize(run.text, 1);
-      this.widths.set(key, width);
+  /** A run measured, kerned in a font that has a layout font; Helvetica's as pdf-lib measures it. */
+  private layout(run: Run): Layout {
+    const index = this.stack.indexOf(run.font);
+    const key = `${index}:${run.text}`;
+    let layout = this.layouts.get(key);
+    if (!layout) {
+      const font = this.layoutFonts[index];
+      layout = font ? layOut(font, run.text) : { width: run.font.widthOfTextAtSize(run.text, 1) };
+      this.layouts.set(key, layout);
     }
-    return width;
+    return layout;
   }
-  private readonly widths = new Map<string, number>();
 
-  /** How wide clean text is drawn at a size: the sum of its runs. */
+  /** How wide clean text is drawn at a size: the sum of its runs, each with its kerning. */
   widthOfTextAtSize(text: string, size: number): number {
-    return this.runs(text).reduce((sum, run) => sum + this.runWidth(run) * size, 0);
+    return this.runs(text).reduce((sum, run) => sum + this.layout(run).width * size, 0);
   }
 
-  /** Draws clean text with its baseline starting at (`x`, `y`), run after run. */
+  /** Draws clean text with its baseline starting at (`x`, `y`): one text object, each run shown where the last one ended. */
   draw(page: PDFPage, text: string, options: { x: number; y: number; size: number; color?: RGB }): void {
-    let x = options.x;
-    for (const run of this.runs(text)) {
-      page.drawText(run.text, { ...options, x, font: run.font });
-      x += this.runWidth(run) * options.size;
-    }
+    const { x, y, size } = options;
+    const operators = [pushGraphicsState(), beginText(), setFillingColor(options.color ?? BLACK), setTextMatrix(1, 0, 0, 1, x, y)];
+    for (const run of this.runs(text)) operators.push(setFontAndSize(this.nameOn(page, run.font), size), ...this.show(page, run, size));
+    page.pushOperators(...operators, endText(), popGraphicsState());
+  }
+
+  /** The name a font goes by on a page, added to the page's fonts the first time it is drawn there. */
+  private nameOn(page: PDFPage, font: PDFFont): PDFName {
+    let names = this.names.get(page);
+    if (!names) this.names.set(page, (names = new Map()));
+    let name = names.get(font);
+    if (!name) names.set(font, (name = page.node.newFontDictionary(font.name, font.ref)));
+    return name;
+  }
+
+  /**
+   * Shows a run from the pen and leaves the pen at its end. A kerned run is shown with TJ: its glyph ids, with a number
+   * wherever the pen must move other than by a glyph's own width (the kerning after it, or a mark moved over its letter);
+   * a mark the font raises is shown with the text rise. Helvetica's run is shown whole with Tj.
+   */
+  private show(page: PDFPage, run: Run, size: number): PDFOperator[] {
+    // The run's glyph ids in the embedded font, four hex digits each; encoding it also puts its glyphs in the subset.
+    const hex = run.font.encodeText(run.text);
+    const { glyphs } = this.layout(run);
+    if (!glyphs) return [showText(hex)];
+    const ids = hex.asString().match(/.{4}/g) ?? [];
+    const operators: PDFOperator[] = [];
+    let items: (string | number)[] = [];
+    let rise = 0;
+    // How far the pen must still move before the next glyph, beyond the last glyph's own width.
+    let move = 0;
+    const flush = () => {
+      if (items.length > 0) operators.push(showAdjusted(page, items));
+      items = [];
+    };
+    glyphs.forEach((glyph, i) => {
+      move += glyph.dx;
+      if (glyph.dy !== rise) {
+        flush();
+        operators.push(setTextRise((glyph.dy * size) / 1000));
+        rise = glyph.dy;
+      }
+      if (move !== 0) items.push(-move);
+      const last = items[items.length - 1];
+      if (typeof last === "string") items[items.length - 1] = last + ids[i];
+      else items.push(ids[i]);
+      move = glyph.advance - glyph.width - glyph.dx;
+    });
+    if (move !== 0) items.push(-move);
+    flush();
+    if (rise !== 0) operators.push(setTextRise(0));
+    return operators;
   }
 }
 
@@ -138,48 +263,75 @@ function documentFonts(regular: DocumentFont, bold: DocumentFont, capHeight: num
 const SUBSETS = ["latin", "latin-ext", "vietnamese"] as const;
 /** Where the site serves a weight's font files, in stack order. */
 const fontUrls = (weight: 400 | 700) => SUBSETS.map((subset) => `/fonts/plus-jakarta-sans-${subset}-${weight}-normal.woff`);
+/** How long a font file may take to come before it is given up, in milliseconds. */
+const FETCH_TIMEOUT = 15_000;
 
-type FontFiles = { regular: Uint8Array[]; bold: Uint8Array[] };
-/** The font files, fetched once a page and shared by every document made on it; forgotten if a fetch fails, so the next
- * document tries again. */
-let fontFiles: Promise<FontFiles> | null = null;
+/** The brand font as every document on a page uses it: fontkit, each weight's files, and the same files read by fontkit
+ * to lay out their runs; and the capital height, from the font's own metrics (the same in every subset and both weights). */
+type BrandFont = { fontkit: Fontkit; files: { regular: Uint8Array[]; bold: Uint8Array[] }; layouts: { regular: LayoutFont[]; bold: LayoutFont[] }; capHeight: number };
+/** The brand font, fetched and read once a page and shared by every document made on it; forgotten if anything fails,
+ * so the next document tries again. */
+let brandFont: Promise<BrandFont> | null = null;
 
+/** A font file from the site, given up (and its request cancelled) if it has not all come within 15 s: a stalled fetch
+ * must not keep this document, or any later one, waiting. */
 async function fetchFile(url: string): Promise<Uint8Array> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-  return new Uint8Array(await response.arrayBuffer());
-}
-
-function fetchFontFiles(): Promise<FontFiles> {
-  if (!fontFiles) {
-    const pending = Promise.all([Promise.all(fontUrls(400).map(fetchFile)), Promise.all(fontUrls(700).map(fetchFile))]).then(([regular, bold]) => ({ regular, bold }));
-    fontFiles = pending;
-    pending.catch(() => {
-      if (fontFiles === pending) fontFiles = null;
-    });
+  const abort = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      abort.abort();
+      reject(new Error(`${url} took more than ${FETCH_TIMEOUT / 1000} s`));
+    }, FETCH_TIMEOUT);
+  });
+  const download = async () => {
+    const response = await fetch(url, { signal: abort.signal });
+    if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  };
+  try {
+    return await Promise.race([download(), timeout]);
+  } finally {
+    clearTimeout(timer);
   }
-  return fontFiles;
 }
 
 /** fontkit, loaded when a document is made rather than with the page. Its builds export it as the default. */
 const loadFontkit = async () => ((await import("@pdf-lib/fontkit")) as unknown as { default: Fontkit }).default;
 
+async function readBrandFont(): Promise<BrandFont> {
+  const [regular, bold, fontkit] = await Promise.all([Promise.all(fontUrls(400).map(fetchFile)), Promise.all(fontUrls(700).map(fetchFile)), loadFontkit()]);
+  const read = (files: Uint8Array[]) => files.map((bytes) => fontkit.create(bytes));
+  const layouts = { regular: read(regular), bold: read(bold) };
+  const latin = layouts.regular[0];
+  return { fontkit, files: { regular, bold }, layouts, capHeight: latin.capHeight / latin.unitsPerEm };
+}
+
+function loadBrandFont(): Promise<BrandFont> {
+  if (!brandFont) {
+    const pending = readBrandFont();
+    brandFont = pending;
+    pending.catch(() => {
+      if (brandFont === pending) brandFont = null;
+    });
+  }
+  return brandFont;
+}
+
 /**
  * The one place a document's fonts are chosen: Plus Jakarta Sans, regular and bold, embedded in `doc`; or, when its
- * files cannot be fetched or embedded, Helvetica and Helvetica-Bold, so the document is still made.
+ * files cannot be fetched, read or embedded, Helvetica and Helvetica-Bold, so the document is still made.
  */
 export async function loadFonts(doc: PDFDocument): Promise<DocumentFonts> {
   try {
-    const [files, fontkit] = await Promise.all([fetchFontFiles(), loadFontkit()]);
+    const { fontkit, files, layouts, capHeight } = await loadBrandFont();
     doc.registerFontkit(fontkit);
-    // Without the font's contextual alternates, which draw a hyphen after a digit as a minus sign: index numbers and exam
-    // codes print exactly as typed ("SE-2026-0042"), for people who read them off the paper and type them in.
-    const embed = (stack: Uint8Array[]) => Promise.all(stack.map((bytes) => doc.embedFont(bytes, { subset: true, features: { calt: false } })));
+    const embed = (stack: Uint8Array[]) => Promise.all(stack.map((bytes) => doc.embedFont(bytes, { subset: true, features: FEATURES })));
     const [regular, bold] = await Promise.all([embed(files.regular), embed(files.bold)]);
-    // The capital height from the font's own metrics (the same in every subset and both weights).
-    const metrics = fontkit.create(files.regular[0]);
-    return documentFonts(new DocumentFont(regular, BRAND_OVERHANG.regular), new DocumentFont(bold, BRAND_OVERHANG.bold), metrics.capHeight / metrics.unitsPerEm);
+    return documentFonts(new DocumentFont(regular, BRAND_OVERHANG.regular, layouts.regular), new DocumentFont(bold, BRAND_OVERHANG.bold, layouts.bold), capHeight);
   } catch {
+    // A trace that the brand font was not used, and nothing else: no file names or addresses in a family's console.
+    console.warn("The brand font could not be loaded, so this document uses Helvetica.");
     const [regular, bold] = await Promise.all([doc.embedFont(StandardFonts.Helvetica), doc.embedFont(StandardFonts.HelveticaBold)]);
     return documentFonts(new DocumentFont([regular], HELVETICA_OVERHANG.regular), new DocumentFont([bold], HELVETICA_OVERHANG.bold), HELVETICA_CAP_HEIGHT);
   }

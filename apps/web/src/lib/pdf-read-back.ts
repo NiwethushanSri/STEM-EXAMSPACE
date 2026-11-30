@@ -6,18 +6,26 @@
  * It reads the two kinds of font a document can have:
  *   - the brand font, embedded (Type0, Identity-H). Text is written as 2-byte glyph ids, decoded to Unicode through the
  *     font's /ToUnicode CMap and measured with its descendant font's /W widths. The document font draws one string as
- *     runs, one per subset font, each starting where the last ended; a piece on the same page, baseline, size and weight
- *     that starts within 0.05 pt of where the last one ended is joined back on to it, so each string reads back whole;
- *   - Helvetica and Helvetica-Bold, the standard fonts the documents fall back to, written in WinAnsi (Windows-1252).
+ *     runs, one per subset font, each starting where the last ended. A run is shown with TJ: its glyph ids, with a number
+ *     between two of them where the font kerns the pair (thousandths of an em, taken off the pen's advance); a combining
+ *     mark set over its letter is moved by such numbers and raised by the text rise (Ts). The pen is followed through
+ *     all of it, so each glyph's position is where it is drawn. A piece on the same page, baseline, size and weight that
+ *     starts within 0.05 pt of where the last one ended is joined back on to it, so each string reads back whole;
+ *   - Helvetica and Helvetica-Bold, the standard fonts the documents fall back to, written in WinAnsi (Windows-1252)
+ *     with Tj, unkerned.
  */
 
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, StandardFonts, decodePDFRawStream, type PDFObject } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFStream, StandardFonts, decodePDFRawStream, type PDFObject } from "pdf-lib";
 
-/** A glyph drawn in an embedded font: its id in that font and its width in thousandths of an em (from /W). */
-export type DrawnGlyph = { font: string; id: number; width: number };
-/** A piece of text as drawn. `glyphs` is there for the embedded font only (Helvetica writes character codes). */
+/** A glyph drawn in an embedded font: its id in that font, its width in thousandths of an em (from /W), and where its
+ * origin is on the page (its baseline raised by any text rise). */
+export type DrawnGlyph = { font: string; id: number; width: number; x: number; y: number };
+/** A piece of text as drawn. `width` is how far the pen moved: its glyphs' widths less the kerning between them.
+ * `glyphs` is there for the embedded font only (Helvetica writes character codes). */
 export type DrawnText = { page: number; x: number; y: number; size: number; bold: boolean; text: string; font: string; width: number; glyphs?: DrawnGlyph[] };
-export type ReadBack = { pageCount: number; texts: DrawnText[]; imagesPerPage: number[]; fonts: string[] };
+/** An image drawn, with its size in pixels. */
+export type DrawnImage = { page: number; pixelWidth: number; pixelHeight: number };
+export type ReadBack = { pageCount: number; texts: DrawnText[]; imagesPerPage: number[]; images: DrawnImage[]; fonts: string[] };
 
 /** How far apart, in points, the end of one run and the start of the next may be and still be one string. */
 const JOIN = 0.05;
@@ -49,7 +57,7 @@ type FontReader = {
   joins: boolean;
   decode: (hex: string) => string;
   width: (hex: string, size: number) => number;
-  glyphs?: (hex: string) => DrawnGlyph[];
+  glyphs?: (hex: string) => Omit<DrawnGlyph, "x" | "y">[];
 };
 
 function streamText(stream: PDFObject | undefined): string {
@@ -127,12 +135,16 @@ async function fontReader(doc: PDFDocument, dict: PDFDict): Promise<FontReader> 
   throw new Error(`a font the documents never use: ${subtype} ${name}`);
 }
 
+/** The text and adjustments of a TJ array: hex strings, and numbers in thousandths of an em. */
+const shown = (array: string) => [...array.matchAll(/<([0-9A-Fa-f]*)>|(-?[\d.]+)/g)].map((m) => (m[1] !== undefined ? m[1] : Number(m[2])));
+
 /** Every piece of text drawn, page by page in drawing order, with its baseline position, size, weight, font and width; the
  * images on each page; and the name (/BaseFont) of every font in the file. */
 export async function readBack(bytes: Uint8Array): Promise<ReadBack> {
   const doc = await PDFDocument.load(bytes);
   const texts: DrawnText[] = [];
   const imagesPerPage: number[] = [];
+  const images: DrawnImage[] = [];
   const readers = new Map<PDFObject, Promise<FontReader>>();
   const pages = doc.getPages();
   for (const [index, page] of pages.entries()) {
@@ -142,20 +154,63 @@ export async function readBack(bytes: Uint8Array): Promise<ReadBack> {
     for (const part of parts) {
       if (part instanceof PDFRawStream) source += `${Buffer.from(decodePDFRawStream(part).decode()).toString("latin1")}\n`;
     }
-    const resources = page.node.Resources()?.lookup(PDFName.of("Font"));
+    const resources = page.node.Resources();
     const fontOf = async (key: string): Promise<FontReader> => {
-      if (!(resources instanceof PDFDict)) throw new Error(`page ${index + 1} has no fonts`);
-      const dict = resources.lookup(PDFName.of(key), PDFDict);
+      const fontDicts = resources?.lookup(PDFName.of("Font"));
+      if (!(fontDicts instanceof PDFDict)) throw new Error(`page ${index + 1} has no fonts`);
+      const dict = fontDicts.lookup(PDFName.of(key), PDFDict);
       if (!readers.has(dict)) readers.set(dict, fontReader(doc, dict));
       return readers.get(dict) as Promise<FontReader>;
     };
     let font: FontReader | null = null;
     let size = 0;
+    // The pen: where the next glyph is drawn. Tm puts it at the start of a string; each glyph and adjustment moves it on.
     let x = 0;
     let y = 0;
-    let images = 0;
+    let rise = 0;
+    let count = 0;
     let last: { text: DrawnText; joins: boolean } | null = null;
-    for (const m of source.matchAll(/\/(\S+) ([\d.]+) Tf|(-?[\d.]+) (-?[\d.]+) Tm|<([0-9A-Fa-f]*)> Tj|\/\S+ Do/g)) {
+    /** Shows hex strings and adjustments from the pen, as Tj and TJ do, and keeps what was drawn as a piece of text. */
+    const show = (items: (string | number)[]) => {
+      if (!font) throw new Error(`text with no font on page ${index + 1}`);
+      const start = x;
+      let text = "";
+      const glyphs: DrawnGlyph[] | undefined = font.glyphs ? [] : undefined;
+      for (const item of items) {
+        if (typeof item === "number") {
+          x -= (item * size) / 1000;
+        } else if (font.glyphs && glyphs) {
+          for (const glyph of font.glyphs(item)) {
+            glyphs.push({ ...glyph, x, y: y + rise });
+            x += (glyph.width * size) / 1000;
+          }
+          text += font.decode(item);
+        } else {
+          text += font.decode(item);
+          x += font.width(item, size);
+        }
+      }
+      const width = x - start;
+      const prev: DrawnText | undefined = last?.text;
+      if (
+        last?.joins &&
+        font.joins &&
+        prev &&
+        prev.size === size &&
+        prev.bold === font.bold &&
+        Math.abs(prev.y - y) < 0.001 &&
+        Math.abs(prev.x + prev.width - start) <= JOIN
+      ) {
+        prev.text += text;
+        prev.width += width;
+        if (prev.glyphs && glyphs) prev.glyphs.push(...glyphs);
+      } else {
+        const drawn: DrawnText = { page: index + 1, x: start, y, size, bold: font.bold, text, font: font.name, width, ...(glyphs ? { glyphs } : {}) };
+        texts.push(drawn);
+        last = { text: drawn, joins: font.joins };
+      }
+    };
+    for (const m of source.matchAll(/\/(\S+) ([\d.]+) Tf|(-?[\d.]+) (-?[\d.]+) Tm|(-?[\d.]+) Ts|<([0-9A-Fa-f]*)> Tj|\[([^\]]*)\] TJ|\/(\S+) Do/g)) {
       if (m[1] !== undefined) {
         font = await fontOf(m[1]);
         size = Number(m[2]);
@@ -163,33 +218,20 @@ export async function readBack(bytes: Uint8Array): Promise<ReadBack> {
         x = Number(m[3]);
         y = Number(m[4]);
       } else if (m[5] !== undefined) {
-        if (!font) throw new Error(`text with no font on page ${index + 1}`);
-        const text = font.decode(m[5]);
-        const width = font.width(m[5], size);
-        const glyphs = font.glyphs?.(m[5]);
-        const prev: DrawnText | undefined = last?.text;
-        if (
-          last?.joins &&
-          font.joins &&
-          prev &&
-          prev.size === size &&
-          prev.bold === font.bold &&
-          Math.abs(prev.y - y) < 0.001 &&
-          Math.abs(prev.x + prev.width - x) <= JOIN
-        ) {
-          prev.text += text;
-          prev.width += width;
-          if (prev.glyphs && glyphs) prev.glyphs.push(...glyphs);
-        } else {
-          const drawn: DrawnText = { page: index + 1, x, y, size, bold: font.bold, text, font: font.name, width, ...(glyphs ? { glyphs } : {}) };
-          texts.push(drawn);
-          last = { text: drawn, joins: font.joins };
-        }
+        rise = Number(m[5]);
+      } else if (m[6] !== undefined) {
+        show([m[6]]);
+      } else if (m[7] !== undefined) {
+        show(shown(m[7]));
       } else {
-        images++;
+        const image = resources?.lookup(PDFName.of("XObject"), PDFDict).lookup(PDFName.of(m[8]), PDFStream);
+        if (!image) throw new Error(`page ${index + 1} draws an image it does not have`);
+        const pixels = (key: string) => image.dict.lookup(PDFName.of(key), PDFNumber).asNumber();
+        images.push({ page: index + 1, pixelWidth: pixels("Width"), pixelHeight: pixels("Height") });
+        count++;
       }
     }
-    imagesPerPage.push(images);
+    imagesPerPage.push(count);
   }
   const fonts = new Set<string>();
   for (const [, object] of doc.context.enumerateIndirectObjects()) {
@@ -197,7 +239,7 @@ export async function readBack(bytes: Uint8Array): Promise<ReadBack> {
       fonts.add(object.lookup(PDFName.of("BaseFont"), PDFName).decodeText());
     }
   }
-  return { pageCount: doc.getPageCount(), texts, imagesPerPage, fonts: [...fonts].sort() };
+  return { pageCount: doc.getPageCount(), texts, imagesPerPage, images, fonts: [...fonts].sort() };
 }
 
 /** All the text of some pieces as one string, pieces joined by a space and runs of space made one, so a sentence that was

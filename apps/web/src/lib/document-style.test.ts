@@ -16,7 +16,7 @@ import {
   spacer,
   wrapText,
 } from "@/lib/document-style";
-import { fetchFromPublic, joined, readBack } from "@/lib/pdf-test-support";
+import { brandFontFile, fetchFromPublic, joined, readBack } from "@/lib/pdf-test-support";
 
 async function fonts() {
   return loadFonts(await PDFDocument.create());
@@ -28,6 +28,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  // pdf-lib waits on real timers as it saves: a test that fails with fake timers must not leave them for the next.
+  vi.useRealTimers();
 });
 
 describe("wrapText", () => {
@@ -89,6 +91,23 @@ describe("wrapText", () => {
     }
   });
 
+  it("moves a word whole to the next line with its · when the two fit there, and breaks it between letters only when they do not", async () => {
+    const { regular } = await fonts();
+    const size = SIZE.body;
+    const width = (s: string) => regular.widthOfTextAtSize(s, size);
+    const word = "Supercalifragilisticexpialidocious";
+    // The word fits after "Before" on its own, but not with its " ·": it goes down whole, its " ·" with it.
+    const roomForWord = width(`Before ${word}`) + 0.5;
+    expect(width(`Before ${word} ·`)).toBeGreaterThan(roomForWord);
+    const moved = wrapText(`Before ${word} · next`, regular, size, roomForWord);
+    expect(moved[0]).toBe("Before");
+    expect(moved[1].startsWith(`${word} ·`)).toBe(true);
+    // A line too narrow for the word with its " ·", though the word alone fits: only then is it broken between letters,
+    // and a letter goes down with the " ·", so that no line starts with it.
+    const tooNarrow = (width(word) + width(`${word} ·`)) / 2;
+    expect(wrapText(`${word} · next`, regular, size, tooNarrow)).toEqual([word.slice(0, -1), `${word.slice(-1)} · next`]);
+  });
+
   it("keeps the writer's line breaks and blank lines, and makes runs of space one", async () => {
     const { regular } = await fonts();
     expect(wrapText("One  two\r\n\nThree\rFour", regular, 10, 400)).toEqual(["One two", "", "Three", "Four"]);
@@ -107,6 +126,70 @@ describe("loadFonts", () => {
   it("makes a name typed with combining accents into the letters the font has (NFC)", async () => {
     const { clean } = await fonts();
     expect(clean("Wiśniewska Nguyễn")).toBe("Wiśniewska Nguyễn");
+  });
+});
+
+describe("loading the fonts (Task 12k)", () => {
+  it("font_fetch_times_out: a font file that never comes is given up after 15 s, the document is made in Helvetica, and the next one tries again", async () => {
+    // A page that has made no document yet, so the font files are fetched.
+    vi.resetModules();
+    const fresh = (await import("@/lib/document-fonts")).loadFonts;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const doc = await PDFDocument.create();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      vi.stubGlobal("fetch", () => new Promise<Response>(() => {}));
+      let made = false;
+      const loading = fresh(doc).then((f) => {
+        made = true;
+        return f;
+      });
+      await vi.advanceTimersByTimeAsync(14_900);
+      expect(made).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
+      expect((await loading).clean("Łucja")).toBe("?ucja");
+    } finally {
+      vi.useRealTimers();
+    }
+    // One warning, with nothing in it but what happened.
+    expect(warn.mock.calls).toEqual([["The brand font could not be loaded, so this document uses Helvetica."]]);
+    warn.mockRestore();
+    // The stalled fetch is not kept: once the files can be had, the next document is in the brand font.
+    vi.stubGlobal("fetch", fetchFromPublic);
+    expect((await fresh(await PDFDocument.create())).clean("Łucja")).toBe("Łucja");
+  });
+});
+
+describe("kerning (Task 12k)", () => {
+  it("kerned_pair_width: the brand font measures 'To' as the font lays it out, kerned, narrower than its two glyphs", async () => {
+    const { regular } = await fonts();
+    const latin = await brandFontFile("latin", 400);
+    const run = latin.layout("To", { calt: false });
+    const kerned = (run.positions.reduce((sum, p) => sum + p.xAdvance, 0) * 20) / latin.unitsPerEm;
+    const plain = (run.glyphs.reduce((sum, g) => sum + g.advanceWidth, 0) * 20) / latin.unitsPerEm;
+    expect(kerned).toBeLessThan(plain);
+    expect(regular.widthOfTextAtSize("To", 20)).toBeCloseTo(kerned, 6);
+  });
+
+  it("combining_marks_placed: a mark with no letter that holds it is drawn where the font sets it over its letter", async () => {
+    const w = await DocumentWriter.create("Test");
+    // No letter holds an M or an m with a grave accent, so NFC keeps each mark after its letter, in the same font.
+    const text = w.fonts.clean("M̀m̀");
+    expect(Array.from(text)).toHaveLength(4);
+    w.fonts.regular.draw(w.page, text, { x: 100, y: 400, size: 20 });
+    const [drawn] = (await readBack(await w.doc.save())).texts;
+    expect(drawn.text).toBe(text);
+    const latin = await brandFontFile("latin", 400);
+    const { positions } = latin.layout(text, { calt: false });
+    expect(positions.some((p) => p.yOffset !== 0)).toBe(true); // the capital's mark is raised, not only moved over
+    const em = 20 / latin.unitsPerEm;
+    let pen = 100;
+    positions.forEach((p, i) => {
+      expect(drawn.glyphs![i].x, `glyph ${i}`).toBeCloseTo(pen + p.xOffset * em, 3);
+      expect(drawn.glyphs![i].y, `glyph ${i}`).toBeCloseTo(400 + p.yOffset * em, 3);
+      pen += p.xAdvance * em;
+    });
+    expect(drawn.width).toBeCloseTo(pen - 100, 3);
   });
 });
 
@@ -180,6 +263,18 @@ describe("DocumentWriter", () => {
     }
     expect(read.texts.filter((t) => t.text.startsWith("Question ")).map((t) => t.text)).toEqual(rows.map((r) => r[0][0].text));
   });
+
+  it("centres a pill's label: the middle of its capitals is the middle of the pill, within 0.25 pt", async () => {
+    const w = await DocumentWriter.create("Test");
+    const centre = 400;
+    w.drawPill(w.page, 100, centre, { text: "New", tone: "green" });
+    const label = (await readBack(await w.doc.save())).texts.find((t) => t.text === "New")!;
+    // The capital's ink, from the font's own glyph.
+    const bold = await brandFontFile("latin", 700);
+    const n = bold.glyphForCodePoint("N".codePointAt(0)!).bbox;
+    const middle = label.y + (((n.minY + n.maxY) / 2) * label.size) / bold.unitsPerEm;
+    expect(Math.abs(middle - centre)).toBeLessThanOrEqual(0.25);
+  });
 });
 
 describe("drawFooters", () => {
@@ -213,9 +308,13 @@ describe("drawDocumentHeader", () => {
     expect(w.y).toBeLessThan(CONTENT.top - 50);
 
     vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const bare = await DocumentWriter.create("Test");
     const logo = await embedLogo(bare.doc);
     expect(logo).toBeNull();
+    // One warning, with nothing in it but what happened.
+    expect(warn.mock.calls).toEqual([["The logo could not be loaded, so this document sets the name in type."]]);
+    warn.mockRestore();
     drawDocumentHeader(bare, { logo, title: "Progress report", lines: [] });
     const plain = await readBack(await bare.doc.save());
     expect(plain.imagesPerPage).toEqual([0]);

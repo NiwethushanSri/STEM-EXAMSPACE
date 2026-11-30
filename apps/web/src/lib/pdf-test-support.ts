@@ -23,3 +23,12 @@ export async function fetchFromPublic(input: string | URL | Request): Promise<Re
     return new Response(null, { status: 404 });
   }
 }
+
+/** One of the brand font's files as fontkit reads it, so a test can ask the font itself (its kerning, its glyphs) rather
+ * than trust a number typed in. */
+export async function brandFontFile(subset: "latin" | "latin-ext" | "vietnamese", weight: 400 | 700) {
+  type Fontkit = typeof import("@pdf-lib/fontkit");
+  const fontkit = ((await import("@pdf-lib/fontkit")) as unknown as { default: Fontkit }).default;
+  const response = await fetchFromPublic(`/fonts/plus-jakarta-sans-${subset}-${weight}-normal.woff`);
+  return fontkit.create(new Uint8Array(await response.arrayBuffer()));
+}
