@@ -1,6 +1,7 @@
 import { FORECAST_LABEL, buildLines, levelLabel } from "@stem/shared";
-import { PDFDocument, StandardFonts } from "pdf-lib";
+import { PDFDocument } from "pdf-lib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadFonts } from "@/lib/document-fonts";
 import { CONTENT, PAGE, SIZE } from "@/lib/document-style";
 import type { Note } from "@/lib/notes";
 import { fetchFromPublic, joined, readBack, type DrawnText, type ReadBack } from "@/lib/pdf-test-support";
@@ -89,11 +90,12 @@ describe("progress report pdf", () => {
     data.points = [...data.points, { ...data.points[3], bookingId: "booking-cjk", examTitle: "数学", paper: "Paper 1", level: "year_8", startsAt: "2026-11-27T09:00:00.000Z" }];
     const read = await report(data);
     const text = joined(read.texts);
-    // Made safe: a letter the standard fonts cannot draw becomes a question mark, an emoji goes, and what they can draw stays.
-    expect(text).toContain("?ukasz Ørsted");
+    // Made safe: what the brand font draws stays (Polish letters among it), an emoji goes, and a character it has no glyph
+    // for (Chinese) becomes a question mark.
+    expect(text).toContain("Łukasz Ørsted");
     expect(text).toContain("?? Paper 1");
-    expect(text).toContain("?ucja’s “best” paper yet – keep going…");
-    expect(text).toContain("Zoë Ørsted-?api?ska, tutor");
+    expect(text).toContain("Łucja’s “best” paper yet – keep going…");
+    expect(text).toContain("Zoë Ørsted-Łapińska, tutor");
     for (const t of read.texts) expect(t.text).not.toMatch(/[\u{1F300}-\u{1FAFF}�]/u);
   });
 
@@ -138,18 +140,20 @@ describe("progress report pdf", () => {
 
   it("nothing runs off the page in the hard case, and the 1,000-character link is drawn whole", async () => {
     const read = await report(hardCase());
-    const doc = await PDFDocument.create();
-    const regular = await doc.embedFont(StandardFonts.Helvetica);
-    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const fonts = await loadFonts(await PDFDocument.create());
     for (const t of read.texts) {
-      // Bold ink may reach 0.06 em past the advance width (the font's boldOverhang); it must still end inside the margin.
-      const width = (t.bold ? bold : regular).widthOfTextAtSize(t.text, t.size) + (t.bold ? 0.06 * t.size : 0);
+      // Ink may reach past the advance width (the font's overhang, in em); it must still end inside the margin.
+      const width = t.width + (t.bold ? fonts.bold : fonts.regular).overhang * t.size;
       expect(t.x, t.text).toBeGreaterThanOrEqual(CONTENT.left - 0.01);
       expect(t.x + width, t.text).toBeLessThanOrEqual(CONTENT.right + 0.01);
       expect(t.y, t.text).toBeGreaterThanOrEqual(PAGE.margin - 0.01);
       expect(t.y, t.text).toBeLessThanOrEqual(CONTENT.top);
+      // A wrapped meta line keeps each " · " with the item before it.
+      expect(t.text.startsWith("·"), t.text).toBe(false);
     }
-    expect(body(read.texts).map((t) => t.text).join("")).toContain(HARD_LINK);
+    // The link's lines are the note's body text; where its card runs on to the next page, that page's running head (in
+    // heading type) comes between them.
+    expect(body(read.texts).filter((t) => t.size === SIZE.body && !t.bold).map((t) => t.text).join("")).toContain(HARD_LINK);
     expect(joined(read.texts)).toContain("Likely Merit to Distinction* (estimate)");
   });
 });
@@ -204,7 +208,7 @@ describe("pages break cleanly (fix round 1)", () => {
       const data = breaksCase(results);
       checkPages(await report(data), data, `breaks with ${results} results`);
     }
-  }, 30_000); // 22 reports
+  }, 60_000); // 22 reports, each embedding the brand font: about 11 s alone, 21 s beside the other test files (30 Nov)
 
   it("the Notes heading moves to the next page with its whole first note rather than stay alone at the foot", async () => {
     const all = body((await report(breaksCase(BREAKS_RESULTS))).texts);
@@ -247,9 +251,7 @@ describe("pages break cleanly (fix round 1)", () => {
   });
 
   it("the header's name and index lines stay inside the right margin, bold ink included, however long the name", async () => {
-    const doc = await PDFDocument.create();
-    const regular = await doc.embedFont(StandardFonts.Helvetica);
-    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const fonts = await loadFonts(await PDFDocument.create());
     const unbroken = `${"Wolfeschlegelsteinhausen".repeat(5)}`;
     for (const firstName of [HARD_NAME, unbroken]) {
       const data = hardCase();
@@ -258,14 +260,153 @@ describe("pages break cleanly (fix round 1)", () => {
       const header = page1.slice(0, page1.findIndex((t) => t.text.startsWith("4 published results")));
       expect(header.map((t) => t.text)).toContain("Index number SE-2026-0999");
       for (const t of header) {
-        const ink = (t.bold ? bold : regular).widthOfTextAtSize(t.text, t.size) + (t.bold ? 0.06 * t.size : 0);
+        const ink = t.width + (t.bold ? fonts.bold : fonts.regular).overhang * t.size;
         expect(t.x + ink, t.text).toBeLessThanOrEqual(CONTENT.right + 0.001);
       }
-      // Every letter of the name is there, in order, however it was broken.
+      // Every letter of the name is there, in order, however it was broken: its "Ł" too.
       const name = header.filter((t) => t.size === SIZE.heading).map((t) => t.text);
-      expect(name.join("").replace(/\s/g, "")).toBe(firstName.replace("Ł", "?").replace(/\s/g, ""));
+      expect(name.join("").replace(/\s/g, "")).toBe(firstName.replace(/\s/g, ""));
       // A double-barrelled name breaks after its hyphen, not between two letters.
       if (firstName === HARD_NAME) expect(name).toContain("Featherstonehaugh-");
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Task 12f: documents use the brand font, Plus Jakarta Sans.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** What the header draws on the first page, above the first paragraph. */
+function headerOf(read: ReadBack): DrawnText[] {
+  const page1 = read.texts.filter((t) => t.page === 1);
+  return page1.slice(0, page1.findIndex((t) => /^\d+ published results?,/.test(t.text) || t.text === "No results yet."));
+}
+/** The child's name as the header draws it: its lines, in order. */
+const headerName = (read: ReadBack) => headerOf(read).filter((t) => t.size === SIZE.heading && t.bold).map((t) => t.text);
+const withName = (data: ProgressData, firstName: string): ProgressData => ({ ...data, student: { ...data.student, firstName } });
+const FONT_FILES = ["latin", "latin-ext", "vietnamese"].flatMap((subset) => ["400", "700"].map((weight) => `/fonts/plus-jakarta-sans-${subset}-${weight}-normal.woff`));
+/** A fetch that notes what it is asked for, and finds no font file when `fonts` is false. */
+function fetchNoting(asked: string[], fonts = true) {
+  return async (input: string | URL | Request) => {
+    const url = String(input);
+    asked.push(url);
+    return !fonts && url.startsWith("/fonts/") ? new Response(null, { status: 404 }) : fetchFromPublic(input);
+  };
+}
+/** The report builder as a page that has made no report yet has it: no font file fetched. */
+async function freshBuilder(): Promise<typeof buildProgressReport> {
+  vi.resetModules();
+  return (await import("@/lib/progress-report-pdf")).buildProgressReport;
+}
+
+describe("the brand font (Task 12f)", () => {
+  it("brand_font_embedded: every font in the full sample is Plus Jakarta Sans, and none is Helvetica", async () => {
+    const read = await report(fullCase());
+    expect(read.fonts.length).toBeGreaterThan(0);
+    for (const name of read.fonts) expect(name).toMatch(/^PlusJakartaSans-(Regular|Bold)-\d+$/);
+    expect(read.fonts.join(" ")).not.toContain("Helvetica");
+    // Both weights are drawn, and a piece reads as bold exactly when its font is the bold one.
+    expect(new Set(read.texts.map((t) => t.font.replace(/-\d+$/, "")))).toEqual(new Set(["PlusJakartaSans-Regular", "PlusJakartaSans-Bold"]));
+    for (const t of read.texts) expect(t.bold, t.text).toBe(t.font.startsWith("PlusJakartaSans-Bold"));
+  });
+
+  it("polish_name_prints: the hard case's header reads back with its Ł name exactly", async () => {
+    const read = await report(hardCase());
+    const name = headerName(read);
+    expect(name[0]).toMatch(/^Łucja-/);
+    expect(name.join("").replace(/\s/g, "")).toBe(HARD_NAME.replace(/\s/g, ""));
+    expect(joined(headerOf(read))).not.toContain("?");
+  });
+
+  it("vietnamese_name_prints: a name with Nguyễn reads back exactly", async () => {
+    expect(headerName(await report(withName(fullCase(), "Nguyễn Thị Minh")))).toEqual(["Nguyễn Thị Minh"]);
+  });
+
+  it("nfc_name_prints: a name typed with a combining accent reads back as the letter it makes", async () => {
+    expect(headerName(await report(withName(fullCase(), "Zofia Wiśniewska")))).toEqual(["Zofia Wiśniewska"]);
+  });
+
+  it("unsupported_characters: emoji are left out, a CJK name prints ? for each character, and an emoji-only note says it can only be read on the website", async () => {
+    const data = withName(fullCase(), "王小明 😀");
+    const physics = (noteId: string, body: string, authorName: string): Note => ({ ...data.notes[2], noteId, body, authorName, edited: false });
+    data.notes = [...data.notes, physics("emoji", "🎉👍🏽🇬🇧", "Emoji Writer"), physics("cjk", "数学很好", "Script Writer"), physics("mixed", "Great work 🎉 Łucja", "Mixed Writer")];
+    const read = await report(data);
+    expect(headerName(read)).toEqual(["???"]);
+    const text = joined(body(read.texts));
+    expect(text).toContain(`${UNREADABLE_NOTE} Emoji Writer, Physics teacher`);
+    expect(text).toContain(`${UNREADABLE_NOTE} Script Writer, Physics teacher`);
+    expect(text).toContain("Great work Łucja Mixed Writer, Physics teacher");
+    for (const t of read.texts) expect(t.text, t.text).not.toMatch(/[\u{1F300}-\u{1FAFF}\u{1F1E6}-\u{1F1FF}‍️�]/u);
+  });
+
+  it("an index number prints as typed: a hyphen between digits reads back as U+002D and is drawn with the hyphen glyph, not the minus", async () => {
+    const line = headerOf(await report(fullCase())).find((t) => t.text.startsWith("Index number"));
+    expect(line?.text).toBe("Index number SE-2026-0042");
+    const text = Array.from(line!.text);
+    const glyphs = line!.glyphs!;
+    expect(glyphs).toHaveLength(text.length);
+    const [afterLetter, betweenDigits] = text.flatMap((ch, i) => (ch === "-" ? [i] : []));
+    expect(text[betweenDigits].codePointAt(0)).toBe(0x2d);
+    expect([text[betweenDigits - 1], text[betweenDigits + 1]]).toEqual(["6", "0"]);
+    // The same glyph as the hyphen after "SE" (the font's contextual alternates would have drawn a minus there)...
+    expect(glyphs[betweenDigits]).toEqual(glyphs[afterLetter]);
+    // ...and it is the font's hyphen, by its width, not its minus sign.
+    type Fontkit = typeof import("@pdf-lib/fontkit");
+    const fontkit = ((await import("@pdf-lib/fontkit")) as unknown as { default: Fontkit }).default;
+    const latin = fontkit.create(new Uint8Array(await (await fetchFromPublic("/fonts/plus-jakarta-sans-latin-400-normal.woff")).arrayBuffer()));
+    const em = (codePoint: number) => (latin.glyphForCodePoint(codePoint).advanceWidth * 1000) / latin.unitsPerEm;
+    expect(em(0x2d)).not.toBe(em(0x2212));
+    expect(glyphs[betweenDigits].width).toBe(em(0x2d));
+  });
+
+  it("font_fetch_fails_falls_back: with no font file to be had the report is still made, in Helvetica, and Łucja reads ?ucja", async () => {
+    const build = await freshBuilder();
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", fetchNoting(asked, false));
+    const read = await readBack(await build({ data: hardCase(), now: SAMPLE_NOW }));
+    expect(asked.some((url) => url.startsWith("/fonts/"))).toBe(true);
+    expect(read.fonts).toEqual(["Helvetica", "Helvetica-Bold"]);
+    expect(read.imagesPerPage[0]).toBe(1);
+    expect(headerName(read)[0]).toMatch(/^\?ucja-/);
+    expect(joined(read.texts)).toContain("?ucja’s “best” paper yet – keep going…");
+    // A failed fetch is not kept: once the files can be had, the next report is in the brand font.
+    vi.stubGlobal("fetch", fetchNoting(asked));
+    const again = await readBack(await build({ data: hardCase(), now: SAMPLE_NOW }));
+    expect(again.fonts.every((name) => name.startsWith("PlusJakartaSans-"))).toBe(true);
+    expect(headerName(again)[0]).toMatch(/^Łucja-/);
+  });
+
+  it("fonts_fetched_once: making two reports fetches each font file once", async () => {
+    const build = await freshBuilder();
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", fetchNoting(asked));
+    await build({ data: fullCase(), now: SAMPLE_NOW });
+    await build({ data: hardCase(), now: SAMPLE_NOW });
+    expect(asked.filter((url) => url.startsWith("/fonts/")).sort()).toEqual([...FONT_FILES].sort());
+  });
+
+  it("a latest figure that fits its column only by crossing the bold overhang steps down a size rather than break", async () => {
+    const fonts = await loadFonts(await PDFDocument.create());
+    // The summary card's right column is 128 pt wide; bold text at title size wraps 128 pt less its overhang.
+    const column = 128;
+    const wraps = column - fonts.bold.overhang * SIZE.title;
+    const width = (grade: string) => fonts.bold.widthOfTextAtSize(`Grade ${grade}`, SIZE.title);
+    let grade = "";
+    for (let a = 0; a <= 8 && !grade; a++) {
+      for (let b = 0; b <= 12 && !grade; b++) {
+        for (let c = 0; c <= 12 && !grade; c++) {
+          const candidate = `${"W".repeat(a)}${"1".repeat(b)}${"i".repeat(c)}`;
+          if (width(candidate) > wraps && width(candidate) <= column) grade = candidate;
+        }
+      }
+    }
+    expect(grade, "a grade whose figure is wider than the wrap but no wider than the column").not.toBe("");
+    const data = fullCase();
+    data.points = data.points.map((p) => (p.subjectId === 3 ? { ...p, grade } : p));
+    const read = await report(data);
+    const firstLinePage = read.texts.find((t) => t.size === SIZE.title && t.text === LINES[0])!.page;
+    // At title size it would have wrapped to "Grade" over the grade; a size down it is one line.
+    const figure = read.texts.filter((t) => t.page < firstLinePage && t.size >= SIZE.heading && [`Grade ${grade}`, "Grade", grade].includes(t.text));
+    expect(figure.map((t) => [t.text, t.size])).toEqual([[`Grade ${grade}`, SIZE.heading]]);
   });
 });

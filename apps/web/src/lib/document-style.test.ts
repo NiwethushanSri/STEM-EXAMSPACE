@@ -1,15 +1,16 @@
 import { PDFDocument } from "pdf-lib";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadFonts } from "@/lib/document-fonts";
 import {
   CONTENT,
   DocumentWriter,
+  LOGO_URL,
   SIZE,
   SPACE,
   drawDocumentHeader,
   drawFooters,
   embedLogo,
   lineHeight,
-  loadFonts,
   londonDate,
   londonDay,
   spacer,
@@ -21,6 +22,10 @@ async function fonts() {
   return loadFonts(await PDFDocument.create());
 }
 
+// The font files and the logo come from apps/web/public, as the site serves them.
+beforeEach(() => {
+  vi.stubGlobal("fetch", fetchFromPublic);
+});
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -61,6 +66,29 @@ describe("wrapText", () => {
     expect(wrapText(link, regular, 10, 90).join("")).toBe(link);
   });
 
+  it("keeps a · separator with the item before it, so no wrapped meta line starts with one", async () => {
+    const { regular } = await fonts();
+    const meta = "Autumn term combined science and mathematics mock examinations in Year 11 (2026) · 25 Nov 2026 · At home";
+    let wrappedAtSeparator = 0;
+    for (let width = 80; width <= 420; width += 2) {
+      const lines = wrapText(meta, regular, SIZE.caption, width);
+      for (const line of lines) {
+        expect(line.startsWith("·"), `${width} pt: "${line}"`).toBe(false);
+        expect(regular.widthOfTextAtSize(line, SIZE.caption), `${width} pt: "${line}"`).toBeLessThanOrEqual(width);
+      }
+      expect(lines.join(" ")).toBe(meta);
+      if (lines.slice(0, -1).some((line) => line.endsWith(" ·"))) wrappedAtSeparator++;
+    }
+    // The widths tried do break the line at a separator, many times over.
+    expect(wrappedAtSeparator).toBeGreaterThan(10);
+    // A word too long for any line still never leaves the separator to start the next one.
+    for (let width = 20; width <= 160; width += 1) {
+      const lines = wrapText("Supercalifragilisticexpialidocious · next", regular, SIZE.body, width);
+      for (const line of lines) expect(line.trimStart().startsWith("·"), `${width} pt: "${line}"`).toBe(false);
+      expect(lines.join("").replace(/\s/g, "")).toBe("Supercalifragilisticexpialidocious·next");
+    }
+  });
+
   it("keeps the writer's line breaks and blank lines, and makes runs of space one", async () => {
     const { regular } = await fonts();
     expect(wrapText("One  two\r\n\nThree\rFour", regular, 10, 400)).toEqual(["One two", "", "Three", "Four"]);
@@ -69,11 +97,28 @@ describe("wrapText", () => {
 });
 
 describe("loadFonts", () => {
-  it("keeps everything Helvetica can draw, marks a letter it cannot and drops emoji", async () => {
+  it("keeps everything the brand font can draw, marks a character it cannot and drops emoji", async () => {
     const { clean } = await fonts();
     expect(clean("Zoë’s “best” – Ørsted… © 2026")).toBe("Zoë’s “best” – Ørsted… © 2026");
-    expect(clean("Łukasz 😀 数学 🇬🇧 👍🏽")).toBe("?ukasz  ??  ");
+    expect(clean("Łukasz Wiśniewska-Nguyễn 😀 数学 🇬🇧 👍🏽")).toBe("Łukasz Wiśniewska-Nguyễn  ??  ");
     expect(clean("a\tb\nc")).toBe("a b\nc");
+  });
+
+  it("makes a name typed with combining accents into the letters the font has (NFC)", async () => {
+    const { clean } = await fonts();
+    expect(clean("Wiśniewska Nguyễn")).toBe("Wiśniewska Nguyễn");
+  });
+});
+
+describe("fetchFromPublic", () => {
+  it("serves the font files from apps/web/public, as it serves the logo", async () => {
+    for (const url of ["/fonts/plus-jakarta-sans-latin-400-normal.woff", "/fonts/plus-jakarta-sans-vietnamese-700-normal.woff"]) {
+      const response = await fetchFromPublic(url);
+      expect(response.ok, url).toBe(true);
+      expect(Buffer.from(await response.arrayBuffer()).subarray(0, 4).toString("latin1"), url).toBe("wOFF");
+    }
+    expect((await fetchFromPublic(LOGO_URL)).ok).toBe(true);
+    for (const url of ["/fonts/missing.woff", "/fonts/OFL.txt", "/fonts/../../package.json"]) expect((await fetchFromPublic(url)).status, url).toBe(404);
   });
 });
 
@@ -180,7 +225,7 @@ describe("drawDocumentHeader", () => {
 
 /** Fills the page down to `room` points above the content's foot, with a block that says "Filler". */
 function fillTo(w: DocumentWriter, room: number): void {
-  w.place([{ height: w.room - room, draw: (page, left, top) => void page.drawText("Filler", { x: left, y: top - 10, size: 8, font: w.fonts.regular }) }]);
+  w.place([{ height: w.room - room, draw: (page, left, top) => w.fonts.regular.draw(page, "Filler", { x: left, y: top - 10, size: 8 }) }]);
 }
 
 /** Room for a section heading's gap, its line and the space under it. */
