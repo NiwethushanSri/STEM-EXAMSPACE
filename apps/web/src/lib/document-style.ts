@@ -10,6 +10,23 @@
  * one after another and starts a new page when the next one does not fit, so nothing is drawn off the edge. A paragraph
  * is one block per line, so long text carries on over the page break; a card is redrawn round the part on each page; a
  * table repeats its header row on each page it reaches.
+ *
+ * Page breaks are only ever made for something that is about to be drawn, so there is never an empty page: a gap that
+ * does not fit leaves the cursor at the foot of the page (the next block then starts the next page), and `pageBreak()`
+ * does nothing on a page with nothing on it yet. What must stay together does: a heading is placed only where what
+ * follows it fits too (`cardLead`, a prepared table's `lead`); a short card (a third of a page or less) is never split;
+ * a longer card that splits leaves at least three lines on each page; and a running head (a section's "(continued)"
+ * title) opens every page the section runs on to.
+ *
+ * How text is made drawable (`clean`, from `loadFonts`). The standard fonts draw Windows Latin-1 (WinAnsi) only, so:
+ *   - every character the font can draw is kept, including the punctuation people type on phones and iPads (’ ‘ “ ” – —
+ *     … • €), which print-pack's `safe()` would turn into "?";
+ *   - an emoji, and the joiners, variation selectors, skin tones and flag letters that build one, is left out: it is
+ *     decoration with no words in it, and a "?" in its place reads as a fault;
+ *   - any other character (a letter such as "Ł", or Chinese) becomes one "?", as `safe()` does, so a name still shows
+ *     where a letter is missing;
+ *   - a tab becomes a space, and line breaks are kept for the wrapping to read.
+ * Embedding the brand font would widen what is kept; the rules stay the same.
  */
 
 import {
@@ -93,8 +110,12 @@ export const SPACE = { section: 20, underHeading: 8, between: 10 } as const;
 export type DocumentFonts = {
   regular: PDFFont;
   bold: PDFFont;
-  /** Text made drawable in these fonts. Every piece of text passes through it before it is measured or drawn. */
+  /** Text made drawable in these fonts (the rules are at the top of this file). Every piece of text passes through it
+   * before it is measured or drawn. */
   clean: (text: string) => string;
+  /** How far, in em, a bold glyph's ink can reach past its advance width (Helvetica-Bold's "f" reaches 0.056 em), so
+   * bold text keeps that much from the edge of its box and its ink never crosses a margin. */
+  boldOverhang: number;
 };
 
 /** Emoji and the joiners and modifiers that build them: decoration with no words in it, so it is left out (a "??" in its
@@ -128,7 +149,7 @@ export async function loadFonts(doc: PDFDocument): Promise<DocumentFonts> {
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const drawable = new Set(regular.getCharacterSet());
-  return { regular, bold, clean: (text) => cleanText(text, drawable) };
+  return { regular, bold, clean: (text) => cleanText(text, drawable), boldOverhang: 0.06 };
 }
 
 /**
@@ -154,14 +175,18 @@ export function wrapText(text: string, font: PDFFont, size: number, width: numbe
         line = word;
         continue;
       }
-      for (const ch of Array.from(word)) {
-        if (line && !fits(line + ch)) {
-          lines.push(line);
-          line = ch;
-        } else {
-          line += ch;
-        }
+      // A word longer than the line: as much as fits on each line, broken after its last hyphen or slash when that keeps
+      // at least a quarter of the line (a double-barrelled name, a link), else between letters.
+      let rest = Array.from(word);
+      while (!fits(rest.join(""))) {
+        let cut = 1;
+        while (cut < rest.length && fits(rest.slice(0, cut + 1).join(""))) cut++;
+        const soft = cut < 2 ? -1 : Math.max(rest.lastIndexOf("-", cut - 2), rest.lastIndexOf("/", cut - 2));
+        if (soft + 1 >= cut / 4) cut = soft + 1;
+        lines.push(rest.slice(0, cut).join(""));
+        rest = rest.slice(cut);
       }
+      line = rest.join("");
     }
     lines.push(line);
   }
@@ -220,10 +245,15 @@ export function drawRoundedRect(page: PDFPage, x: number, top: number, width: nu
 
 /** A piece of a page with a fixed height that draws itself with its top-left corner at (`left`, `top`). A writer places
  * blocks down the page and never splits one. */
-export type Block = { height: number; draw: (page: PDFPage, left: number, top: number) => void };
+export type Block = {
+  height: number;
+  draw: (page: PDFPage, left: number, top: number) => void;
+  /** Empty space, not a line: it does not count towards the lines a split card keeps on each page. */
+  space?: boolean;
+};
 
 /** Empty space of a height. */
-export const spacer = (height: number): Block => ({ height, draw: () => {} });
+export const spacer = (height: number): Block => ({ height, draw: () => {}, space: true });
 
 /** Blocks side by side (each column a width and its own blocks, drawn from the same top), as one block as tall as the
  * tallest column. */
@@ -286,12 +316,20 @@ export type CardStyle = {
 const CARD_PADDING = 14;
 const CARD_RADIUS = 9;
 const SHORT_CARD = (CONTENT.top - CONTENT.bottom) / 3;
+/** The fewest lines a split card leaves on each page. */
+const MIN_PART_LINES = 3;
+
+/** A table built and measured, not yet placed. `lead` is its header row and first row: what a heading must stay with. */
+export type PreparedTable = { header: Block; rows: Block[]; lead: number };
 
 /** Draws a document down its pages: see the top of this file. */
 export class DocumentWriter {
   page: PDFPage;
   /** The cursor: where the next block's top goes. */
   y: number = CONTENT.top;
+  /** Where content starts on this page: under the running head, when there is one. */
+  private pageTop: number = CONTENT.top;
+  private runningHead: Block[] = [];
 
   private constructor(
     readonly doc: PDFDocument,
@@ -310,9 +348,25 @@ export class DocumentWriter {
     return new DocumentWriter(doc, await loadFonts(doc));
   }
 
+  /** Opens a new page, with the running head at its top. Called when something is about to be drawn on it. */
   newPage(): void {
     this.page = this.doc.addPage([PAGE.width, PAGE.height]);
     this.y = CONTENT.top;
+    for (const block of this.runningHead) {
+      block.draw(this.page, CONTENT.left, this.y);
+      this.y -= block.height;
+    }
+    this.pageTop = this.y;
+  }
+
+  /** Starts a new page, unless this one has nothing on it yet: two breaks in a row never leave an empty page. */
+  pageBreak(): void {
+    if (!this.atTop) this.newPage();
+  }
+
+  /** Blocks drawn at the top of every page opened from now on (a section's "(continued)" title); empty for none. */
+  setRunningHead(blocks: Block[]): void {
+    this.runningHead = blocks;
   }
 
   /** The height left on this page. */
@@ -320,15 +374,17 @@ export class DocumentWriter {
     return this.y - CONTENT.bottom;
   }
 
+  /** Nothing is on this page yet (other than its running head). */
   private get atTop(): boolean {
-    return this.y >= CONTENT.top - 0.001;
+    return this.y >= this.pageTop - 0.001;
   }
 
-  /** Moves down by `height`; no gap at the top of a page, and a new page when the gap would not fit. */
+  /** Moves down by `height`. It never opens a page itself: at the top of a page it does nothing, and a gap that does not
+   * fit leaves the cursor at the foot, so whatever comes next starts the next page (and if nothing does, no page is
+   * left empty). */
   gap(height: number): void {
     if (this.atTop) return;
-    if (height >= this.room) this.newPage();
-    else this.y -= height;
+    this.y = Math.max(CONTENT.bottom, this.y - height);
   }
 
   /** Starts a new page unless `height` fits on this one. */
@@ -371,13 +427,15 @@ export class DocumentWriter {
     const color = style.color ?? COLOR.text;
     const align = style.align ?? "left";
     const height = lineHeight(size);
-    const lines = wrapText(this.fonts.clean(text), font, size, width);
+    // Bold ink can reach a little past the last glyph's advance width: wrap and right-align short of the edge by that much.
+    const inset = style.bold ? this.fonts.boldOverhang * size : 0;
+    const lines = wrapText(this.fonts.clean(text), font, size, width - inset);
     const blocks: Block[] = lines.map((line) => ({
       height,
       draw: (page, left, top) => {
         if (!line) return;
         const w = font.widthOfTextAtSize(line, size);
-        const x = align === "right" ? left + width - w : align === "center" ? left + (width - w) / 2 : left;
+        const x = align === "right" ? left + width - inset - w : align === "center" ? left + (width - w) / 2 : left;
         page.drawText(line, { x, y: baseline(top, height, size), size, font, color });
       },
     }));
@@ -386,7 +444,7 @@ export class DocumentWriter {
       const last = lines[lines.length - 1];
       const lastWidth = font.widthOfTextAtSize(last, size);
       const pillWidth = this.pillWidth(pill.text);
-      if (align === "left" && lastWidth + PILL_GAP + pillWidth <= width) {
+      if (align === "left" && lastWidth + PILL_GAP + pillWidth <= width - inset) {
         const drawLine = blocks[blocks.length - 1].draw;
         blocks[blocks.length - 1] = {
           height,
@@ -432,14 +490,30 @@ export class DocumentWriter {
     return CONTENT.width - 2 * padding;
   }
 
-  /** How tall a card round these blocks is (to keep a heading with it). */
+  /** How tall a card round these blocks is. */
   cardHeight(blocks: Block[], padding = CARD_PADDING): number {
     return blocks.reduce((sum, b) => sum + b.height, 0) + 2 * padding;
   }
 
+  /** How much of a card a heading must stay on the page with: the whole card when it is never split (a third of a page
+   * or less), else its padding and first three lines, the least a split leaves on a page. */
+  cardLead(blocks: Block[], padding = CARD_PADDING): number {
+    const total = this.cardHeight(blocks, padding);
+    if (total <= SHORT_CARD) return total;
+    let height = 2 * padding;
+    let lines = 0;
+    for (const block of blocks) {
+      height += block.height;
+      if (!block.space) lines++;
+      if (lines >= MIN_PART_LINES) break;
+    }
+    return height;
+  }
+
   /**
    * A card the full width of the page round the blocks: gently rounded, a Hairline edge, no shadow. When it runs past the
-   * bottom of a page, the part that fits is closed off there and the rest carries on in a card at the top of the next.
+   * bottom of a page, the part that fits is closed off there and the rest carries on in a card at the top of the next,
+   * with at least three lines on each page (else it starts on the next page).
    */
   card(blocks: Block[], style: CardStyle = {}): void {
     const pad = style.padding ?? CARD_PADDING;
@@ -451,16 +525,37 @@ export class DocumentWriter {
     };
     const total = this.cardHeight(blocks, pad);
     if (style.keepTogether ?? total <= SHORT_CARD) this.need(total);
+    const lines = (from: number, to: number) => blocks.slice(from, to).filter((b) => !b.space).length;
     let i = 0;
     while (i < blocks.length) {
-      if (2 * pad + blocks[i].height > this.room) this.need(2 * pad + blocks[i].height);
-      const part: Block[] = [];
-      let height = 2 * pad;
-      while (i < blocks.length && (part.length === 0 || height + blocks[i].height <= this.room)) {
-        part.push(blocks[i]);
-        height += blocks[i].height;
-        i++;
+      // How many of the blocks left fit on this page inside the card's padding.
+      let fit = 0;
+      let used = 2 * pad;
+      while (i + fit < blocks.length && used + blocks[i + fit].height <= this.room) {
+        used += blocks[i + fit].height;
+        fit++;
       }
+      let take = fit;
+      if (i + fit < blocks.length) {
+        // A split: the most that leaves at least three lines here and three for the next page.
+        take = 0;
+        for (let t = fit; t >= 1; t--) {
+          if (lines(i, i + t) >= MIN_PART_LINES && lines(i + t, blocks.length) >= MIN_PART_LINES) {
+            take = t;
+            break;
+          }
+        }
+        if (take === 0) {
+          if (!this.atTop) {
+            this.newPage();
+            continue;
+          }
+          take = Math.max(1, fit); // a fresh page can do no better
+        }
+      }
+      const part = blocks.slice(i, i + take);
+      i += take;
+      const height = this.cardHeight(part, pad);
       const top = this.y;
       drawRoundedRect(this.page, CONTENT.left, top, CONTENT.width, height, radius, shape);
       let y = top - pad;
@@ -480,6 +575,11 @@ export class DocumentWriter {
    * content width; every column after the first keeps a gutter on its left.
    */
   table(columns: TableColumn[], rows: TableCell[][]): void {
+    this.placeTable(this.prepareTable(columns, rows));
+  }
+
+  /** A table built and measured but not placed, so a heading can be kept with its header row and first row (`lead`). */
+  prepareTable(columns: TableColumn[], rows: TableCell[][]): PreparedTable {
     const lefts = columns.map((_, i) => columns.slice(0, i).reduce((sum, c) => sum + c.width, 0));
     const inner = (i: number) => ({ x: lefts[i] + (i > 0 ? TABLE_GUTTER : 0), width: columns[i].width - (i > 0 ? TABLE_GUTTER : 0) });
     const rule = (page: PDFPage, left: number, y: number) =>
@@ -520,12 +620,17 @@ export class DocumentWriter {
       };
     });
 
-    this.need(header.height + (rowBlocks[0]?.height ?? 0));
-    this.place([header]);
-    for (const row of rowBlocks) {
+    return { header, rows: rowBlocks, lead: header.height + (rowBlocks[0]?.height ?? 0) };
+  }
+
+  /** Places a prepared table: its header row with its first row, then each row, the header again on each new page. */
+  placeTable(table: PreparedTable): void {
+    this.need(table.lead);
+    this.place([table.header]);
+    for (const row of table.rows) {
       if (row.height > this.room) {
         this.newPage();
-        this.place([header]);
+        this.place([table.header]);
       }
       this.place([row]);
     }
