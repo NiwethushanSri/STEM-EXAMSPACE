@@ -212,10 +212,55 @@ describe("the results statement in the house style (Task 12b)", () => {
     expect(text).not.toContain(remarkText(full.remark!));
   });
 
-  it("the exam card gives the subject, code, date and where it was sat", async () => {
+  it("the exam card gives the subject, code, date and where it was sat, in the site's own words (R41)", async () => {
     const text = joined((await statement(result())).texts);
-    expect(text).toContain("Maths Paper 1 Maths · MATHS-P1-2026 · Fri 20 Nov 2026, 09:00 · At a centre");
+    expect(text).toContain("Maths Paper 1 Maths · MATHS-P1-2026 · Fri 20 Nov 2026, 09:00 · At the centre");
+    // The rank keeps its shared wording.
+    expect(text).toContain("3rd of 42 who sat at a centre");
     expect(joined((await statement(result({ sitting: "home", subject: null, examCode: null }))).texts)).toContain("Maths Paper 1 Fri 20 Nov 2026, 09:00 · At home");
+  });
+
+  it("a result with no percentage, or no grade, leaves that figure out, as the old statement did", async () => {
+    const captions = (read: ReadBack) => read.texts.filter((t) => t.size === SIZE.caption && ["Total", "Percentage", "Grade", "Rank"].includes(t.text)).map((t) => t.text);
+    const noPercentage = await statement(result({ percentage: null }));
+    expect(captions(noPercentage)).toEqual(["Total", "Grade", "Rank"]);
+    expect(joined(noPercentage.texts)).not.toMatch(/%|Strong|Secure|To work on/);
+    const noGrade = await statement(result({ grade: null }));
+    expect(captions(noGrade)).toEqual(["Total", "Percentage", "Rank"]);
+    const neither = await statement(result({ percentage: null, grade: null }));
+    expect(captions(neither)).toEqual(["Total", "Rank"]);
+    const text = joined(neither.texts);
+    expect(text).toContain("Total 61.5 out of 80 Rank 3rd of 42 who sat at a centre");
+    expect(text).not.toMatch(/%|Strong|Secure|To work on/);
+    // Total and Rank keep the first two of the four columns.
+    const x = (s: string) => neither.texts.find((t) => t.text === s && t.size === SIZE.caption)!.x;
+    expect(x("Total")).toBeCloseTo(CONTENT.left + 14, 3); // the card's padding
+    expect(x("Rank")).toBeGreaterThan(x("Total"));
+    expect(x("Rank")).toBeLessThan(CONTENT.left + CONTENT.width / 2);
+    await expectOnThePage(neither);
+  });
+
+  it("re-marked with no published date: the Re-marked pill alone at the card's left, with no empty caption before it", async () => {
+    const read = await statement(result({ remarked: true, publishedAt: null }));
+    const text = joined(read.texts);
+    expect(text).not.toContain("Published");
+    expect(read.texts.every((t) => t.text.trim() !== ""), "an empty piece of text is drawn").toBe(true);
+    const pill = read.texts.filter((t) => t.text === "Re-marked");
+    expect(pill).toHaveLength(1);
+    // Its words start one pill padding (6 pt) in from the card's inner edge (14 pt of padding), where a caption would.
+    expect(pill[0].x).toBeCloseTo(CONTENT.left + 14 + 6, 3);
+    expect(pill[0].size).toBe(SIZE.caption);
+    // Under everyone's figures, still inside the result card (above the table's heading).
+    const cohort = read.texts.find((t) => t.text.startsWith("Everyone who sat"))!;
+    const heading = read.texts.find((t) => t.text === "Marks by question")!;
+    expect(pill[0].y).toBeLessThan(cohort.y);
+    expect(pill[0].y).toBeGreaterThan(heading.y);
+    // With a date, the pill follows it on the same line.
+    const dated = (await statement(result({ remarked: true }))).texts;
+    const published = dated.find((t) => t.text.startsWith("Published"))!;
+    const after = dated.find((t) => t.text === "Re-marked")!;
+    expect(after.y).toBeCloseTo(published.y, 0);
+    expect(after.x).toBeGreaterThan(published.x + published.width);
   });
 
   it("a long grade steps down a size rather than break, and stays in its column", async () => {

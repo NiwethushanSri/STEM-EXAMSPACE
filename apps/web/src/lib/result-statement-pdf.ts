@@ -32,12 +32,12 @@ import {
   type TableCell,
   type TextStyle,
 } from "@/lib/document-style";
+import { SITTING_MODE_LABEL } from "@/lib/exam-form";
 import { formatLondon } from "@/lib/money";
 import { CHANGED_ON_REVIEW, REMARKED, STATUS_TEXT, figure, markText, rankText, totalText, type MyResult } from "@/lib/results-family";
 
 const DOCUMENT_NAME = "Results statement";
 const QUESTIONS = "Marks by question";
-const SITTING_TEXT = { home: "At home", centre: "At a centre" } as const;
 /** As the family page's badges: "Re-marked" in blue; "Changed on review" in the neutral tone of the report's "edited". */
 const RE_MARKED: Pill = { text: REMARKED, tone: "blue" };
 const CHANGED: Pill = { text: CHANGED_ON_REVIEW, tone: "neutral" };
@@ -52,10 +52,11 @@ export function statementFileName(r: Pick<MyResult, "examCode" | "examTitle">): 
 // The exam
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The exam's card: its title, wrapped, then subject · code · date · where it was sat (a date or a place never split). */
+/** The exam's card: its title, wrapped, then subject · code · date · where it was sat, in the site's own words ("At the
+ * centre", R41); a date or a place is never split. */
 function examBlocks(w: DocumentWriter, r: MyResult): Block[] {
   const inner = w.cardInnerWidth();
-  const meta = [r.subject, r.examCode, unbreakable(formatLondon(r.startsAt)), unbreakable(SITTING_TEXT[r.sitting])].filter(Boolean).join(" · ");
+  const meta = [r.subject, r.examCode, unbreakable(formatLondon(r.startsAt)), unbreakable(SITTING_MODE_LABEL[r.sitting])].filter(Boolean).join(" · ");
   return [...w.text(r.examTitle, inner, { size: SIZE.heading, bold: true, color: COLOR.ink }), spacer(2), ...w.text(meta, inner, { color: COLOR.muted })];
 }
 
@@ -139,6 +140,8 @@ function resultBlocks(w: DocumentWriter, r: MyResult): Block[] {
   if (c) {
     blocks.push(spacer(10), ...caption(`Everyone who sat (${c.present}): average ${figure(c.average)}, middle half ${figure(c.lowerQuartile)} to ${figure(c.upperQuartile)}.`, inner));
   }
+  // With no date (which a published result always has), the pill stands alone: w.text puts a pill after an empty line at
+  // the line's left edge, and draws no text for the line itself.
   if (published || r.remarked) blocks.push(spacer(c ? 2 : 10), ...caption(published, inner, r.remarked ? RE_MARKED : undefined));
   return blocks;
 }
