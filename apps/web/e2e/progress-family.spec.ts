@@ -340,7 +340,26 @@ test("the admin hides the note with a reason, and the parent no longer sees it",
   }
 });
 
-test("no response on these pages names a marker or a note's hidden reason", async ({ page }) => {
+test("a note that is one long unbroken word wraps: no sideways scroll at 390", async ({ page }) => {
+  const LINK = `https://example.com/${"a".repeat(100)}`; // 120 characters, no break
+  await signIn(page, noteTeacher);
+  await page.goto(resultPath());
+  await page.getByTestId("note-input").fill(LINK);
+  await page.getByRole("button", { name: "Save note" }).click();
+  await expect(page.getByTestId("note").filter({ hasText: LINK })).toHaveCount(1);
+  await page.context().clearCookies();
+  await signIn(page, parent);
+  await expect(page.getByTestId("new-note")).toHaveCount(1);
+  await noSidewaysScroll(page, "the dashboard with a long note", [390]);
+  await page.goto(physicsLine);
+  await expect(page.getByTestId("note")).toHaveCount(1);
+  await noSidewaysScroll(page, "the line page with a long note", [390]);
+  await page.goto(`/account/results/${latestPhysics}`);
+  await expect(page.getByTestId("note")).toHaveCount(1);
+  await noSidewaysScroll(page, "the result page with a long note", [390]);
+});
+
+test("no response on these pages names a marker or a note's hidden reason",async ({ page }) => {
   watch(page);
   await signIn(page, parent);
   for (const path of ["/parent", physicsLine, mathsLine, `/account/results/${latestPhysics}`]) {

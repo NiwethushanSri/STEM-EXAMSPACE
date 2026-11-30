@@ -194,3 +194,17 @@ describe("parseNotes", () => {
     expect(parseNotes(null)).toBeNull();
   });
 });
+
+describe("a note of only Unicode spaces (the database keeps it)", () => {
+  const blank = "\u00a0\u00a0\u2003\u3000\ufeff";
+  it("does not refuse the family answer, the result extras or the staff list", () => {
+    const got = parseProgress(answer({ notes: [noteRaw({ body: blank })] }));
+    expect(got.ok && got.data.notes[0].body).toBe(blank);
+    expect(got.ok && got.data.points).toHaveLength(1);
+    const extras = parseResultExtras({ ok: true, questions: [], option_groups: [], topics: [], notes: [noteRaw({ body: blank })] });
+    expect(extras.ok && extras.notes[0].body).toBe(blank);
+    const staff = parseProgress(answer({ notes: [noteRaw({ body: blank, mine: true })] }), true);
+    expect(staff.ok && staff.data.notes[0]).toMatchObject({ body: blank, mine: true });
+    expect(parseNotes([noteRaw({ body: "" })])).toBeNull();
+  });
+});

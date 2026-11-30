@@ -170,8 +170,11 @@ export function parseNotes(raw: unknown, staff = false): Note[] | null {
     const n = obj(x);
     const noteId = str(n?.note_id);
     const subjectId = num(n?.subject_id);
-    const authorName = str(n?.author_name);
-    const body = str(n?.body);
+    // Text a person wrote is kept as the database holds it: the database trims only space, tab, CR and LF, so a body of
+    // no-break spaces is a note. It must not refuse the whole answer.
+    const text = (v: unknown) => (typeof v === "string" && v !== "" ? v : null);
+    const authorName = text(n?.author_name);
+    const body = text(n?.body);
     const createdAt = iso(n?.created_at);
     const updatedAt = iso(n?.updated_at);
     if (!n || !noteId || subjectId === null || !authorName || !body || !createdAt || !updatedAt) return null;

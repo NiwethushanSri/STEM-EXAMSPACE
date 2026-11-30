@@ -26,7 +26,7 @@ export function NewNotes({ notes, points, studentId, now }: { notes: Note[]; poi
                   {subjects[n.subjectId] ? `, ${subjects[n.subjectId]}` : ""}
                 </span>
               </span>
-              <span className="block text-slate-700">{firstLine(n.body)}</span>
+              <span className="block break-words text-slate-700">{firstLine(n.body)}</span>
             </Link>
           </li>
         ))}
