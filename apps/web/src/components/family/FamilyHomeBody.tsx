@@ -3,6 +3,7 @@ import { DeleteAccountButton } from "@/components/AccountActions";
 import { Badge, Card } from "@/components/AppShell";
 import { STATUS_LABEL, STATUS_TONE } from "@/components/bookings/status";
 import { ChildSwitch } from "@/components/progress/ChildSwitch";
+import { NewNotes } from "@/components/progress/NewNotes";
 import { ProgressCards } from "@/components/progress/ProgressCards";
 import { FamilyResults } from "@/components/results/FamilyResults";
 import { SITTING_MODE_LABEL } from "@/lib/exam-form";
@@ -119,6 +120,7 @@ export async function FamilyHomeBody({ role, searchParams }: { role: "student" |
           </Card>
         </>
       )}
+      {child && progress?.ok && <NewNotes notes={progress.data.notes} points={progress.data.points} studentId={child.studentId} now={new Date()} />}
       {(children === null || (child && (progress === null || !progress.ok || progress.data.points.length > 0))) && (
         <Card title="Your progress">
           {child && progress?.ok ? (

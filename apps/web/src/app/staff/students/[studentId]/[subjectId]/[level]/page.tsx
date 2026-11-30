@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buildLines, isExamLevel } from "@stem/shared";
+import { NoteComposer } from "@/components/progress/NoteComposer";
+import { NotesSection } from "@/components/progress/NotesList";
 import { ProgressLineView } from "@/components/progress/ProgressLineView";
+import { subjectNames } from "@/lib/notes";
 import { StaffShell } from "@/components/progress/StaffShell";
 import { STAFF_PAGE_ROLES, isUuid, parseStaffProgress, staffResultHref, staffStudentHref } from "@/lib/staff-progress";
 import { requireStaff } from "@/lib/staff-gate";
@@ -40,11 +43,18 @@ async function Body({ params }: { params: Promise<Params> }) {
   }
   const line = buildLines(got.data.points).lines.find((l) => l.subjectId === Number(subjectId) && l.level === level);
   if (!line) notFound();
+  const notes = got.data.notes.filter((n) => n.subjectId === line.subjectId && n.level === line.level);
+  const { role, canWriteNotes } = got.data.viewer;
   return (
     <>
       {back}
       <div className="mt-4">
         <ProgressLineView data={got.data} line={line} resultHref={staffResultHref} noPrefetch />
+      </div>
+      <div className="mt-8">
+        <NotesSection notes={notes} subjects={subjectNames(got.data.points)} role={role}>
+          {canWriteNotes && <NoteComposer studentId={studentId} subjectId={line.subjectId} level={line.level} bookingId={null} />}
+        </NotesSection>
       </div>
     </>
   );

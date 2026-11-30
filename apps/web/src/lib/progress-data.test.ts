@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { childLabels, examLabel, parseChildren, parseProgress, parseResultExtras, pointMeta, progressHref, seriesName } from "./progress-data";
+import { childLabels, examLabel, parseChildren, parseNotes, parseProgress, parseResultExtras, pointMeta, progressHref, seriesName } from "./progress-data";
 
 const S = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
@@ -15,8 +15,12 @@ const point = (o: Record<string, unknown> = {}) => ({
   cohort: { present: 9, average: 50, lower_quartile: 40, upper_quartile: 60 }, published_at: "2026-11-25T10:00:00Z", version: 1, remarked: false,
   questions: [{ question_id: Q, parent_id: null, position: 1, max_mark: 5, option_group_id: G, mark: 4, not_attempted: false, topic_ids: [T] }], ...o,
 });
+const noteRaw = (o: Record<string, unknown> = {}) => ({
+  note_id: "77777777-7777-4777-8777-777777777777", subject_id: 7, level: "gcse", booking_id: B, author_name: "Raj Patel", author_role: "teacher",
+  body: "Good work.\nKeep going.", created_at: "2026-11-26T10:00:00Z", updated_at: "2026-11-27T10:00:00+00:00", edited: true, ...o,
+});
 const answer = (o: Record<string, unknown> = {}) => ({
-  ok: true, student: { student_id: S, first_name: "Amara", index_number: "A-1" }, points: [point()],
+  ok: true, notes: [noteRaw()], student: { student_id: S, first_name: "Amara", index_number: "A-1" }, points: [point()],
   option_groups: [{ id: G, choose: 1 }], topics: [{ id: T, name: "Forces", subject_id: 7, level: "gcse", position: 1, retired: true }],
   series: [{ id: "s1", name: "Autumn mocks", finished_at: null }], more: false, ...o,
 });
@@ -37,6 +41,16 @@ describe("parseProgress", () => {
     expect(got.data.more).toBe(false);
   });
 
+  it("reads a family's notes and keeps nothing a family is not sent", () => {
+    const got = parseProgress(answer({ notes: [noteRaw({ mine: true, hidden: true, hidden_reason: "secret" })] }));
+    expect(got.ok && got.data.notes).toEqual([
+      {
+        noteId: "77777777-7777-4777-8777-777777777777", subjectId: 7, level: "gcse", bookingId: B, authorName: "Raj Patel", authorRole: "teacher",
+        body: "Good work.\nKeep going.", createdAt: "2026-11-26T10:00:00.000Z", updatedAt: "2026-11-27T10:00:00.000Z", edited: true,
+      },
+    ]);
+  });
+
   it("keeps no grades as null and a point with no level", () => {
     const got = parseProgress(answer({ points: [point({ grades: null, grade: null, level: null })] }));
     expect(got.ok && got.data.points[0].grades).toBeNull();
@@ -54,6 +68,9 @@ describe("parseProgress", () => {
     bad(answer({ topics: {} }));
     bad(answer({ option_groups: 3 }));
     bad(answer({ series: null }));
+    bad(answer({ notes: undefined }));
+    bad(answer({ notes: "x" }));
+    bad(answer({ notes: [noteRaw({ author_role: "admin" })] }));
     bad(answer({ points: [point({ sitting: "elsewhere" })] }));
     bad(answer({ points: [point({ level: "gcse2" })] }));
     bad(answer({ points: [point({ starts_at: "tomorrow" })] }));
@@ -93,16 +110,18 @@ describe("parseChildren", () => {
 
 describe("parseResultExtras", () => {
   it("reads the questions, groups and topics of one result", () => {
-    const got = parseResultExtras({ ok: true, questions: point().questions, option_groups: [{ id: G, choose: 1 }], topics: answer().topics });
+    const got = parseResultExtras({ ok: true, questions: point().questions, option_groups: [{ id: G, choose: 1 }], topics: answer().topics, notes: [noteRaw()] });
     expect(got.ok).toBe(true);
     if (got.ok) {
       expect(got.questions).toHaveLength(1);
+      expect(got.notes.map((n) => n.noteId)).toEqual(["77777777-7777-4777-8777-777777777777"]);
       expect(got.topics[0].name).toBe("Forces");
     }
   });
   it("refuses shapes that are not right", () => {
     expect(parseResultExtras({ ok: false, code: "not_found" })).toEqual({ ok: false, code: "not_found" });
     expect(parseResultExtras({ ok: true, questions: 4 })).toEqual({ ok: false, code: "internal" });
+    expect(parseResultExtras({ ok: true, questions: [], option_groups: [], topics: [] })).toEqual({ ok: false, code: "internal" });
     expect(parseResultExtras(null)).toEqual({ ok: false, code: "internal" });
   });
 });
@@ -152,5 +171,26 @@ describe("series on a point", () => {
   it("puts the series before the date and leaves it out when there is none", () => {
     expect(pointMeta("Autumn mocks", "Fri 20 Nov 2026, 09:00", "At home")).toBe("Autumn mocks · Fri 20 Nov 2026, 09:00 · At home");
     expect(pointMeta(null, "Fri 20 Nov 2026, 09:00", "At home")).toBe("Fri 20 Nov 2026, 09:00 · At home");
+  });
+});
+
+describe("parseNotes", () => {
+  it("reads the staff keys only when asked, and refuses what is not in the shape", () => {
+    const staff = parseNotes([noteRaw({ mine: true }), noteRaw({ mine: false, withdrawn: true, hidden: false, hidden_reason: null }), noteRaw({ mine: false, hidden: true, hidden_reason: "Wrong child" })], true);
+    expect(staff?.map((n) => [n.mine, n.withdrawn, n.hidden, n.hiddenReason])).toEqual([
+      [true, undefined, undefined, undefined],
+      [false, true, false, null],
+      [false, undefined, true, "Wrong child"],
+    ]);
+    expect(parseNotes([noteRaw({ mine: true })])?.[0].mine).toBeUndefined();
+    expect(parseNotes([noteRaw()], true)).toBeNull(); // staff reads always say whose it is
+    expect(parseNotes([noteRaw({ mine: "yes" })], true)).toBeNull();
+    expect(parseNotes([noteRaw({ mine: false, hidden: "yes" })], true)).toBeNull();
+    expect(parseNotes([noteRaw({ level: "gcse2" })])).toBeNull();
+    expect(parseNotes([noteRaw({ body: "" })])).toBeNull();
+    expect(parseNotes([noteRaw({ booking_id: null })])?.[0].bookingId).toBeNull();
+    expect(parseNotes([noteRaw({ created_at: "soon" })])).toBeNull();
+    expect(parseNotes([])).toEqual([]);
+    expect(parseNotes(null)).toBeNull();
   });
 });

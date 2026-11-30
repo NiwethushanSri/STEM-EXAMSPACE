@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseStaffProgress, parseStaffResult, parseTeacherExams, parseTeacherResults, parseTutorStudents } from "./staff-progress";
+import { parseStaffProgress, parseStaffResult, parseStaffResultExtras, parseTeacherExams, parseTeacherResults, parseTutorStudents } from "./staff-progress";
 
 const S = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
@@ -9,6 +9,7 @@ const progress = (o: Record<string, unknown> = {}) => ({
   ok: true,
   student: { student_id: S, first_name: "Amara", last_name: "Okafor", index_number: "A-1" },
   viewer: { role: "teacher", can_write_notes: true },
+  notes: [],
   points: [],
   option_groups: [],
   topics: [],
@@ -102,5 +103,21 @@ describe("staff answers", () => {
     });
     expect(JSON.stringify(r)).not.toContain("Patel");
     expect(JSON.stringify(r)).not.toContain('"fee"');
+  });
+});
+
+describe("parseStaffResultExtras", () => {
+  const note = { note_id: "77777777-7777-4777-8777-777777777777", subject_id: 7, level: "gcse", booking_id: B, author_name: "Raj Patel", author_role: "tutor", body: "Hello", created_at: "2026-11-26T10:00:00Z", updated_at: "2026-11-26T10:00:00Z", edited: false, mine: true };
+  const extras = (o: Record<string, unknown> = {}) => ({ ok: true, questions: [], option_groups: [], topics: [], viewer: { role: "tutor", can_write_notes: true }, notes: [note], ...o });
+  it("reads the notes with their staff keys and who is looking", () => {
+    const got = parseStaffResultExtras(extras());
+    expect(got.ok && got.viewer).toEqual({ role: "tutor", canWriteNotes: true });
+    expect(got.ok && got.notes[0]).toMatchObject({ authorRole: "tutor", mine: true });
+  });
+  it("refuses a viewer or notes that are not right, and passes a refusal through", () => {
+    expect(parseStaffResultExtras(extras({ viewer: null }))).toEqual({ ok: false, code: "internal" });
+    expect(parseStaffResultExtras(extras({ viewer: { role: "student", can_write_notes: false } }))).toEqual({ ok: false, code: "internal" });
+    expect(parseStaffResultExtras(extras({ notes: [{ ...note, mine: undefined }] }))).toEqual({ ok: false, code: "internal" });
+    expect(parseStaffResultExtras({ ok: false, code: "not_found" })).toEqual({ ok: false, code: "not_found" });
   });
 });

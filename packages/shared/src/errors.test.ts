@@ -656,9 +656,9 @@ describe("notesMessageFor (4B Task 9)", () => {
     expect(notesMessageFor("forbidden")).toBe("You can't write notes for this child on this subject.");
     expect(notesMessageFor("not_found")).toBe("Not found. Refresh the page.");
     expect(notesMessageFor("reason_required")).toBe("Give a reason of 3 to 300 characters.");
+    expect(notesMessageFor("conflict")).toBe("This note is already hidden. Refresh the page.");
   });
   it("falls back to the generic message", () => {
-    expect(notesMessageFor("conflict")).toBe("Something went wrong. Please try again.");
     expect(notesMessageFor("nope")).toBe("Something went wrong. Please try again.");
     expect(notesMessageFor("toString")).toBe("Something went wrong. Please try again.");
     expect(notesMessageFor(undefined)).toBe("Something went wrong. Please try again.");

@@ -3,7 +3,9 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { buildLines, homeFor, isExamLevel } from "@stem/shared";
 import { Frame } from "@/components/bookings/Frame";
+import { NotesSection } from "@/components/progress/NotesList";
 import { ProgressLineView } from "@/components/progress/ProgressLineView";
+import { subjectNames } from "@/lib/notes";
 import { parseProgress } from "@/lib/progress-data";
 import { createClient, getSessionProfile } from "@/lib/supabase/server";
 
@@ -40,6 +42,7 @@ async function Content({ params }: { params: Promise<Params> }) {
 
   const line = buildLines(got.data.points).lines.find((l) => l.subjectId === Number(subjectId) && l.level === level);
   if (!line) notFound();
+  const notes = got.data.notes.filter((n) => n.subjectId === line.subjectId && n.level === line.level);
 
   return (
     <Frame signedIn>
@@ -47,6 +50,9 @@ async function Content({ params }: { params: Promise<Params> }) {
       {me.role === "parent" && <p className="mt-3 text-slate-700">For {got.data.student.firstName || "your child"}</p>}
       <div className="mt-4">
         <ProgressLineView data={got.data} line={line} resultHref={resultHref} />
+      </div>
+      <div className="mt-8">
+        <NotesSection notes={notes} subjects={subjectNames(got.data.points)} />
       </div>
     </Frame>
   );

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { SUPABASE_URL, cleanupKeepingRecords, createAccount, signInUI, type TestAccount } from "./admin";
+import { SUPABASE_URL, cleanupKeepingRecords, createAccount, signInUI, svc, type TestAccount } from "./admin";
 import type { Login } from "./marking";
 import { LEAD_NOTE, REASON, bookingOf, link, progressHistory, publishAgain, withdrawResults, type History } from "./progress";
 import { noSidewaysScroll } from "./scripts";
@@ -25,6 +25,7 @@ const TOO_FEW = "Too few candidates to compare.";
 let h: History;
 let parent: TestAccount;
 let other: TestAccount;
+let noteTeacher: TestAccount; // teaches Physics, writes the notes
 let physicsLine: string;
 let mathsLine: string;
 let latestPhysics: string; // the booking of the first child's newest Physics result
@@ -54,6 +55,9 @@ test.beforeAll(async () => {
   parent = await createAccount({ role: "parent", status: "active", firstName: "Pat" });
   other = await createAccount({ role: "parent", status: "active", firstName: "Other" });
   const stranger = await createAccount({ status: "active", firstName: "Stranger", indexNumber: `E2EP-${RUN.toUpperCase()}-3` });
+  noteTeacher = await createAccount({ role: "teacher", status: "active", firstName: "NoteTeacher" });
+  const taught = await svc().from("teacher_subjects").insert({ teacher_id: noteTeacher.id, subject_id: h.physicsId });
+  if (taught.error) throw new Error(`teacher link failed: ${taught.error.message}`);
   await link(parent, h.first.account.id);
   await link(parent, h.second.account.id);
   await link(other, stranger.id);
@@ -208,18 +212,146 @@ test("another family's child's line is not found, and a parent's /account/progre
   await expect(page.getByTestId("progress-card")).toHaveCount(0);
 });
 
-test("no response on these pages names a marker or a note", async ({ page }) => {
+// Notes (Phase 4B Task 10). One note goes through its life: a Physics teacher writes it on the child's newest Physics result,
+// the parent reads it (dashboard, line page, result page), the teacher edits it, an admin hides it with a reason, and the
+// parent no longer sees it. Each step is its own test, in this order.
+const NOTE = "<b>bold</b> well done 🎉\nKeep revising Waves.";
+const NOTE_EDITED = "<i>Much</i> better 🎉\nKeep revising Waves and Electricity.";
+const HIDE_REASON = `Not for the family ${RUN}`;
+const resultPath = () => `/staff/results/${latestPhysics}`;
+
+function noteLine(page: Page, text: string) {
+  return page.getByTestId("note").filter({ hasText: text });
+}
+
+test("note_renders_as_text: a teacher writes a note on a result", async ({ page }) => {
+  await signIn(page, noteTeacher);
+  await page.goto(resultPath());
+  await expect(page.getByRole("heading", { name: "Write a note" })).toBeVisible();
+  await page.getByTestId("note-input").fill(NOTE);
+  await expect(page.getByTestId("note-count")).toHaveText(`${[...NOTE].length} / 1,000`);
+  await page.getByRole("button", { name: "Save note" }).click();
+  const note = page.getByTestId("note");
+  await expect(note).toHaveCount(1);
+  // The text as written: the tags are letters on the page, not markup, the emoji is whole, and the line break is kept.
+  await expect(note.getByTestId("note-body")).toContainText("<b>bold</b> well done 🎉");
+  await expect(note.locator("b")).toHaveCount(0);
+  expect(await note.getByTestId("note-body").evaluate((e) => getComputedStyle(e).whiteSpace)).toBe("pre-line");
+  expect(await note.getByTestId("note-body").innerText()).toBe(NOTE);
+  await expect(note.getByTestId("note-signature")).toContainText("NoteTeacher Tester, ");
+  await expect(note.getByTestId("note-signature")).toContainText("teacher");
+  // The box is empty again, and the writer may edit or withdraw it; there is no Hide note for a teacher.
+  await expect(page.getByTestId("note-input").first()).toHaveValue("");
+  await expect(note.getByRole("button", { name: "Edit" })).toBeVisible();
+  await expect(note.getByRole("button", { name: "Withdraw note" })).toBeVisible();
+  await expect(note.getByRole("button", { name: "Hide note" })).toHaveCount(0);
+  await noSidewaysScroll(page, "a result with a note", WIDTHS);
+});
+
+test("the parent sees New note on the dashboard, and the note on the line and the result page", async ({ page }) => {
+  await signIn(page, parent);
+  await expect(page).toHaveURL(/\/parent$/);
+  const fresh = page.getByTestId("new-note");
+  await expect(fresh).toHaveCount(1);
+  await expect(fresh).toContainText("New note");
+  await expect(fresh).toContainText("NoteTeacher Tester");
+  await expect(fresh).toContainText("Physics");
+  await expect(fresh).toContainText("<b>bold</b> well done 🎉");
+  await expect(fresh).not.toContainText("Keep revising"); // the first line only
+  await noSidewaysScroll(page, "the dashboard with a new note", WIDTHS);
+
+  for (const path of [physicsLine, `/account/results/${latestPhysics}`]) {
+    await page.goto(path);
+    const note = page.getByTestId("note");
+    await expect(note, path).toHaveCount(1);
+    await expect(note.getByTestId("note-body")).toContainText("<b>bold</b> well done 🎉");
+    await expect(note.locator("b")).toHaveCount(0);
+    expect(await note.getByTestId("note-body").innerText()).toBe(NOTE);
+    await expect(note.getByTestId("note-signature")).toContainText("NoteTeacher Tester, ");
+    await expect(note.getByTestId("note-signature")).toContainText("Physics");
+    await expect(note).not.toContainText("edited");
+    // A family has no controls on a note.
+    await expect(note.getByRole("button")).toHaveCount(0);
+    await noSidewaysScroll(page, `a family page with a note (${path})`, WIDTHS);
+  }
+  // The Maths line has no note.
+  await page.goto(mathsLine);
+  await expect(page.getByTestId("note")).toHaveCount(0);
+});
+
+test("the teacher edits the note, and it reads edited", async ({ page }) => {
+  await signIn(page, noteTeacher);
+  await page.goto(resultPath());
+  const note = noteLine(page, "<b>bold</b>");
+  await note.getByRole("button", { name: "Edit" }).click();
+  const box = note.getByTestId("note-input");
+  await expect(box).toHaveValue(NOTE);
+  // A note that is too long fails and keeps what was typed.
+  await box.fill("x".repeat(1001));
+  await expect(note.getByTestId("note-count")).toHaveText("1,001 / 1,000");
+  await note.getByRole("button", { name: "Save changes" }).click();
+  await expect(note.getByTestId("note-error")).toHaveText("Write a note of 1 to 1,000 characters.");
+  await expect(box).toHaveValue("x".repeat(1001));
+  await box.fill(NOTE_EDITED);
+  await note.getByRole("button", { name: "Save changes" }).click();
+  const edited = noteLine(page, "Much");
+  await expect(edited).toHaveCount(1);
+  await expect(edited).toContainText("edited");
+  await expect(edited.locator("i")).toHaveCount(0);
+});
+
+test("the parent sees the edited note", async ({ page }) => {
+  await signIn(page, parent);
+  await page.goto(physicsLine);
+  const note = page.getByTestId("note");
+  await expect(note).toHaveCount(1);
+  await expect(note.getByTestId("note-body")).toContainText("<i>Much</i> better 🎉");
+  await expect(note).toContainText("edited");
+  await expect(page.getByText("<b>bold</b>")).toHaveCount(0);
+});
+
+test("the admin hides the note with a reason, and the parent no longer sees it", async ({ page }) => {
+  await signIn(page, h.admin);
+  await page.goto(resultPath());
+  const note = noteLine(page, "Much");
+  await expect(note.getByRole("button", { name: "Edit" })).toHaveCount(0); // not theirs
+  await expect(note.getByRole("button", { name: "Withdraw note" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Write a note" })).toHaveCount(0);
+  await note.getByRole("button", { name: "Hide note" }).click();
+  // No reason: refused, and the form stays.
+  await note.getByRole("button", { name: "Hide note" }).click();
+  await expect(note.getByTestId("note-error")).toHaveText("Give a reason of 3 to 300 characters.");
+  await note.getByTestId("hide-reason").fill(HIDE_REASON);
+  await note.getByRole("button", { name: "Hide note" }).click();
+  // Admins still see it, labelled, with nothing left to do to it.
+  await expect(note.getByTestId("note-hidden")).toHaveText(`Hidden: ${HIDE_REASON}`);
+  await expect(note.getByRole("button", { name: "Hide note" })).toHaveCount(0);
+  await expect(note.getByRole("button")).toHaveCount(0);
+
+  await page.context().clearCookies();
+  await signIn(page, parent);
+  await expect(page.getByTestId("new-note")).toHaveCount(0);
+  for (const path of [physicsLine, `/account/results/${latestPhysics}`]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading").first()).toBeVisible();
+    await expect(page.getByTestId("note")).toHaveCount(0);
+    await expect(page.getByText(HIDE_REASON)).toHaveCount(0);
+    await expect(page.getByText("Much")).toHaveCount(0);
+  }
+});
+
+test("no response on these pages names a marker or a note's hidden reason", async ({ page }) => {
   watch(page);
   await signIn(page, parent);
   for (const path of ["/parent", physicsLine, mathsLine, `/account/results/${latestPhysics}`]) {
     await page.goto(path);
     await expect(page.getByRole("heading").first()).toBeVisible();
     const text = await page.content();
-    for (const secret of [LEAD_NOTE, REASON, ...h.first.physics.flatMap((e) => e.markers.map((m) => m.email))]) {
+    for (const secret of [LEAD_NOTE, REASON, HIDE_REASON, ...h.first.physics.flatMap((e) => e.markers.map((m) => m.email))]) {
       expect(text, `${secret} on ${path}`).not.toContain(secret);
     }
   }
-  for (const secret of [LEAD_NOTE, REASON, ...h.first.physics.flatMap((e) => e.markers.map((m) => m.email))]) {
+  for (const secret of [LEAD_NOTE, REASON, HIDE_REASON, ...h.first.physics.flatMap((e) => e.markers.map((m) => m.email))]) {
     for (const body of bodies) expect(body, secret).not.toContain(secret);
   }
 });

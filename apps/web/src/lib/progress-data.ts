@@ -4,6 +4,7 @@
  * whole answer rather than dropping a point, so the progress view always matches the published results. */
 
 import { isExamLevel, type ExamLevel, type OptionGroup, type ProgressPoint, type ProgressQuestion, type Topic } from "@stem/shared";
+import type { Note } from "@/lib/notes";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : null);
@@ -24,6 +25,7 @@ export type ProgressData = {
   optionGroups: OptionGroup[];
   topics: Topic[];
   series: SeriesRef[];
+  notes: Note[];
   more: boolean;
 };
 
@@ -160,9 +162,44 @@ function parsePoint(raw: unknown): ProgressPoint | null {
   };
 }
 
+/** The notes of an answer. A family is sent live notes and nothing else, so only those keys are read. With `staff` each
+ * note must say whether it is the caller's (`mine`); `withdrawn`, `hidden` and `hidden_reason` come for admins only and are
+ * read when they are there. A note that is not in the shape refuses the list. */
+export function parseNotes(raw: unknown, staff = false): Note[] | null {
+  const one = (x: unknown): Note | null => {
+    const n = obj(x);
+    const noteId = str(n?.note_id);
+    const subjectId = num(n?.subject_id);
+    const authorName = str(n?.author_name);
+    const body = str(n?.body);
+    const createdAt = iso(n?.created_at);
+    const updatedAt = iso(n?.updated_at);
+    if (!n || !noteId || subjectId === null || !authorName || !body || !createdAt || !updatedAt) return null;
+    if (!isExamLevel(n.level) || (n.author_role !== "teacher" && n.author_role !== "tutor") || typeof n.edited !== "boolean") return null;
+    if (n.booking_id !== null && n.booking_id !== undefined && str(n.booking_id) === null) return null;
+    const note: Note = {
+      noteId, subjectId, level: n.level, bookingId: str(n.booking_id), authorName, authorRole: n.author_role, body, createdAt, updatedAt, edited: n.edited,
+    };
+    if (!staff) return note;
+    if (typeof n.mine !== "boolean") return null;
+    note.mine = n.mine;
+    for (const key of ["withdrawn", "hidden"] as const) {
+      if (n[key] === undefined) continue;
+      if (typeof n[key] !== "boolean") return null;
+      note[key] = n[key];
+    }
+    if (n.hidden_reason !== undefined) {
+      if (n.hidden_reason !== null && typeof n.hidden_reason !== "string") return null;
+      note.hiddenReason = n.hidden_reason;
+    }
+    return note;
+  };
+  return list(raw, one);
+}
+
 /** my_progress's answer: one child's published points with the option groups, topics (retired ones too, so old tags still
  * score) and series they need; or the code it was refused with ("not_found" for a child that is not the caller's). */
-export function parseProgress(raw: unknown): { ok: true; data: ProgressData } | { ok: false; code: string } {
+export function parseProgress(raw: unknown, staff = false): { ok: true; data: ProgressData } | { ok: false; code: string } {
   const d = obj(raw);
   if (!d) return BAD;
   if (d.ok !== true) return { ok: false, code: str(d.code) ?? "internal" };
@@ -171,22 +208,25 @@ export function parseProgress(raw: unknown): { ok: true; data: ProgressData } | 
   const optionGroups = list(d.option_groups, parseOptionGroup);
   const topics = list(d.topics, parseTopic);
   const series = list(d.series, parseSeries);
-  if (!student || !points || !optionGroups || !topics || !series) return BAD;
-  return { ok: true, data: { student, points, optionGroups, topics, series, more: d.more === true } };
+  const notes = parseNotes(d.notes, staff);
+  if (!student || !points || !optionGroups || !topics || !series || !notes) return BAD;
+  return { ok: true, data: { student, points, optionGroups, topics, series, notes, more: d.more === true } };
 }
 
-export type ResultExtras = { questions: ProgressQuestion[]; optionGroups: OptionGroup[]; topics: Topic[] };
+export type ResultExtras = { questions: ProgressQuestion[]; optionGroups: OptionGroup[]; topics: Topic[]; notes: Note[] };
 
-/** my_result_extras' answer: the questions, option groups and topics of one published result. */
-export function parseResultExtras(raw: unknown): ({ ok: true } & ResultExtras) | { ok: false; code: string } {
+/** my_result_extras' answer: the questions, option groups, topics and notes of one published result. `staff` reads the staff
+ * form of the notes (staff_result_extras). */
+export function parseResultExtras(raw: unknown, staff = false): ({ ok: true } & ResultExtras) | { ok: false; code: string } {
   const d = obj(raw);
   if (!d) return BAD;
   if (d.ok !== true) return { ok: false, code: str(d.code) ?? "internal" };
   const questions = list(d.questions, parseQuestion);
   const optionGroups = list(d.option_groups, parseOptionGroup);
   const topics = list(d.topics, parseTopic);
-  if (!questions || !optionGroups || !topics) return BAD;
-  return { ok: true, questions, optionGroups, topics };
+  const notes = parseNotes(d.notes, staff);
+  if (!questions || !optionGroups || !topics || !notes) return BAD;
+  return { ok: true, questions, optionGroups, topics, notes };
 }
 
 const YOUR_CHILD = "Your child";

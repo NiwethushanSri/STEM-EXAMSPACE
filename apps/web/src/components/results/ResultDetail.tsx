@@ -49,6 +49,7 @@ export function ResultDetail({
   lastName = "",
   topicScores = [],
   topicsFailed = false,
+  notesSection = null,
 }: {
   result: MyResult;
   script: ScriptForPage;
@@ -60,6 +61,8 @@ export function ResultDetail({
   topicScores?: TopicScore[];
   /** The topics could not be read: say so, rather than hide the section as for an untagged paper. */
   topicsFailed?: boolean;
+  /** The notes on this result, and the box to write one (for staff who may): the page builds it, the result only places it. */
+  notesSection?: ReactNode;
 }) {
   const staff = viewer === "staff";
   const title = (
@@ -157,6 +160,8 @@ export function ResultDetail({
       ) : (
         <TopicsToRevise scores={topicScores} />
       )}
+
+      {notesSection}
 
       {!staff && <StatementButton result={r} />}
 
