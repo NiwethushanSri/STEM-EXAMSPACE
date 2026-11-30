@@ -263,7 +263,7 @@ function documentFonts(regular: DocumentFont, bold: DocumentFont, capHeight: num
 const SUBSETS = ["latin", "latin-ext", "vietnamese"] as const;
 /** Where the site serves a weight's font files, in stack order. */
 const fontUrls = (weight: 400 | 700) => SUBSETS.map((subset) => `/fonts/plus-jakarta-sans-${subset}-${weight}-normal.woff`);
-/** How long a font file may take to come before it is given up, in milliseconds. */
+/** How long a file the documents need (a font file, the logo) may take to come before it is given up, in milliseconds. */
 const FETCH_TIMEOUT = 15_000;
 
 /** The brand font as every document on a page uses it: fontkit, each weight's files, and the same files read by fontkit
@@ -273,9 +273,9 @@ type BrandFont = { fontkit: Fontkit; files: { regular: Uint8Array[]; bold: Uint8
  * so the next document tries again. */
 let brandFont: Promise<BrandFont> | null = null;
 
-/** A font file from the site, given up (and its request cancelled) if it has not all come within 15 s: a stalled fetch
- * must not keep this document, or any later one, waiting. */
-async function fetchFile(url: string): Promise<Uint8Array> {
+/** A file the documents need from the site (a font file here, the logo in lib/document-style), given up (and its request
+ * cancelled) if it has not all come within 15 s: a stalled fetch must not keep this document, or any later one, waiting. */
+export async function fetchSiteFile(url: string): Promise<Uint8Array> {
   const abort = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
@@ -300,7 +300,7 @@ async function fetchFile(url: string): Promise<Uint8Array> {
 const loadFontkit = async () => ((await import("@pdf-lib/fontkit")) as unknown as { default: Fontkit }).default;
 
 async function readBrandFont(): Promise<BrandFont> {
-  const [regular, bold, fontkit] = await Promise.all([Promise.all(fontUrls(400).map(fetchFile)), Promise.all(fontUrls(700).map(fetchFile)), loadFontkit()]);
+  const [regular, bold, fontkit] = await Promise.all([Promise.all(fontUrls(400).map(fetchSiteFile)), Promise.all(fontUrls(700).map(fetchSiteFile)), loadFontkit()]);
   const read = (files: Uint8Array[]) => files.map((bytes) => fontkit.create(bytes));
   const layouts = { regular: read(regular), bold: read(bold) };
   const latin = layouts.regular[0];
