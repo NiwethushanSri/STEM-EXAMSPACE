@@ -776,13 +776,15 @@ export function remarkMessageFor(code: string | null | undefined, closesAt?: str
 }
 
 /** 4B Task 1: failure codes of the series and level functions (exam_series_list, exam_series_save, exam_series_finish,
- * exam_level_series_set). invalid_input here is a series name that is not 3 to 80 characters (an unknown level cannot be
+ * exam_level_series_set, series_tell_parents_preview, series_tell_parents). invalid_input here is a series name that is not 3 to 80 characters (an unknown level cannot be
  * picked on the page). Unknown codes get the generic message. */
 const seriesMessages: Record<string, string> = {
   forbidden: FORBIDDEN,
   invalid_input: "Give the series a name of 3 to 80 characters.",
   conflict: "A series with this name already exists.",
   not_found: "Not found. Refresh the page.",
+  not_finished: "Mark the series finished first.",
+  count_changed: "The number of children changed. Check it again.",
 };
 
 export function seriesMessageFor(code: string | null | undefined): string {

@@ -613,6 +613,10 @@ describe("seriesMessageFor (4B Task 1)", () => {
     expect(seriesMessageFor("forbidden")).toBe("You do not have permission to do that.");
     expect(seriesMessageFor("not_found")).toBe("Not found. Refresh the page.");
   });
+  it("says why parents cannot be told yet (4B Task 11)", () => {
+    expect(seriesMessageFor("not_finished")).toBe("Mark the series finished first.");
+    expect(seriesMessageFor("count_changed")).toBe("The number of children changed. Check it again.");
+  });
   it("falls back to the generic message", () => {
     expect(seriesMessageFor("nope")).toBe("Something went wrong. Please try again.");
     expect(seriesMessageFor(undefined)).toBe("Something went wrong. Please try again.");

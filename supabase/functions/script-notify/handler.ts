@@ -42,7 +42,8 @@ export type ScriptTemplate =
   | "script_marker_paused"
   | "results_published"
   | "remark_done"
-  | "note_written";
+  | "note_written"
+  | "report_ready";
 
 export interface Deps {
   env: (name: string) => string | undefined;
@@ -63,7 +64,8 @@ export interface Notice {
     | "marker_paused"
     | "results_published"
     | "remark_done"
-    | "note_written";
+    | "note_written"
+    | "report_ready";
   recipients: { profile_id: string; email: string; first_name: string | null }[];
   exam: string | null;
   script_number: string | null;
@@ -81,6 +83,9 @@ export interface Notice {
   author_name?: string | null;
   author_role?: string | null;
   subject?: string | null;
+  /** A report_ready notice's series and the child's first name. */
+  series_name?: string | null;
+  child_first_name?: string | null;
 }
 
 const TEMPLATES: Record<Notice["kind"], ScriptTemplate> = {
@@ -93,6 +98,7 @@ const TEMPLATES: Record<Notice["kind"], ScriptTemplate> = {
   results_published: "results_published",
   remark_done: "remark_done",
   note_written: "note_written",
+  report_ready: "report_ready",
 };
 
 /** Compares without leaking where the first difference is. */
@@ -124,6 +130,8 @@ export function dataFor(n: Notice, firstName: string | null): Record<string, str
   if (n.kind === "note_written") {
     return { author_name: n.author_name ?? "", author_role: n.author_role ?? "", subject: n.subject ?? "" };
   }
+  // A progress-report email names the child and the series only: never a mark, grade or result.
+  if (n.kind === "report_ready") return { series_name: n.series_name ?? "", child_first_name: n.child_first_name ?? "" };
   const d: Record<string, string> = { exam: n.exam ?? "", script_number: n.script_number ?? "" };
   if (n.kind === "staff_alert") return { ...d, kind: n.exception_kind ?? "", count: String(n.count && n.count > 0 ? n.count : 1) };
   if (n.kind === "marking_alert") return { ...d, kind: n.alert_kind ?? "", count: String(n.count && n.count > 0 ? n.count : 1) };
