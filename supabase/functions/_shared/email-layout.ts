@@ -19,7 +19,7 @@ export function esc(s: string): string {
 const INK = "#10224f"; // ink, Logo Navy: headings and the wordmark
 const TEXT = "#2b3550"; // text: body copy
 const MUTED = "#5a6382"; // muted: "Or copy this link:" and the footer
-const PRIMARY = "#1f64ae"; // primary, Logo Blue: the button and the plain link (the One Blue Rule, R43)
+const PRIMARY = "#1f64ae"; // primary, Logo Blue: the button and every written-out link (the One Blue Rule, R43, R44)
 const BG_SOFT = "#f7f8fa"; // bg-soft: behind the card
 const BORDER = "#e3e6ec"; // border, Hairline: the card's edge
 const WHITE = "#ffffff";
@@ -34,13 +34,20 @@ const TAG_STYLES: Record<string, string> = {
   "<h2>": `<h2 style="margin:0 0 16px;${FONT}font-size:20px;line-height:28px;font-weight:700;color:${INK};">`,
   "<ul>": `<ul style="margin:0 0 16px;padding:0 0 0 24px;${BODY_TEXT}">`,
   "<li>": `<li style="margin:0 0 4px;${BODY_TEXT}">`,
-  // Only ever an index number: kept on one line, so it never breaks at its hyphen.
-  "<strong>": `<strong style="font-weight:700;color:${INK};white-space:nowrap;">`,
+  "<strong>": `<strong style="font-weight:700;color:${INK};">`,
 };
 
-/** Keeps a short code, such as a script number, on one line so it never breaks at a hyphen. */
+/** Keeps a short code, such as an index or script number, on one line so it never breaks at a hyphen. Used only where
+ * such a code is written, so other text (bold included) still wraps on a phone. */
 export function keepTogether(html: string): string {
   return `<span style="white-space:nowrap;">${html}</span>`;
+}
+
+/** A link written out as its own text: Logo Blue and underlined like every link, escaped once in the href and the
+ * text, and free to break anywhere so a long one never runs off a phone screen. */
+export function textLink(href: string): string {
+  const h = esc(href);
+  return `<a href="${h}" style="color:${PRIMARY};text-decoration:underline;word-break:break-all;">${h}</a>`;
 }
 
 function styled(html: string): string {
@@ -91,8 +98,7 @@ function actionBlock(a: EmailAction): string {
     `<a href="${href}" style="display:inline-block;padding:12px 26px;${FONT}font-size:16px;line-height:24px;font-weight:700;color:${WHITE};text-decoration:none;border-radius:999px;">${
       esc(a.label)
     }</a></td></tr></table>` +
-    `<p style="margin:0 0 16px;${SMALL_TEXT}">Or copy this link:<br>` +
-    `<a href="${href}" style="color:${PRIMARY};text-decoration:underline;word-break:break-all;">${href}</a></p>`;
+    `<p style="margin:0 0 16px;${SMALL_TEXT}">Or copy this link:<br>${textLink(a.href)}</p>`;
 }
 
 export interface LayoutParts {

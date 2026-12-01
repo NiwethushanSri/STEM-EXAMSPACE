@@ -1,4 +1,4 @@
-import { type EmailAction, emailLayout, esc, keepTogether } from "./email-layout.ts";
+import { type EmailAction, emailLayout, esc, keepTogether, textLink } from "./email-layout.ts";
 
 export type EmailTemplate = "approved" | "rejected" | "invite" | "child_confirm" | "confirm_signup" | "paper_released" | "paper_corrected"
   | "script_receipt" | "script_attention" | "script_rejected" | "script_staff_alert" | "script_marking_alert"
@@ -35,8 +35,9 @@ function plain(s: string | undefined): string {
 /** Every emailed auth link says how long it lasts and what to do afterwards. */
 function expiryNote(extra = ""): string {
   const site = (Deno.env.get("SITE_URL") ?? "").replace(/\/+$/, "");
-  const where = site ? `${site}/reset-password` : "the sign-in page";
-  return `<p>This link works for 1 hour. After that, use Forgot password at ${esc(where)} with this email address${extra}.</p>`;
+  // The reset page is a Logo Blue link, like every link (R44); textLink escapes it once.
+  const where = site ? textLink(`${site}/reset-password`) : "the sign-in page";
+  return `<p>This link works for 1 hour. After that, use Forgot password at ${where} with this email address${extra}.</p>`;
 }
 
 export interface Mail {
@@ -253,7 +254,7 @@ function render(template: EmailTemplate, data: Record<string, string>): { subjec
   switch (template) {
     case "approved":
       html = `<p>Hi ${name},</p><p>Your registration has been approved.${
-        data.index_number ? ` Your index number is <strong>${esc(data.index_number)}</strong>.` : ""
+        data.index_number ? ` Your index number is <strong>${keepTogether(esc(data.index_number))}</strong>.` : ""
       } Sign in to complete your profile.</p>`;
       break;
     case "rejected":
