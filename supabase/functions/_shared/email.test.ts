@@ -86,7 +86,11 @@ Deno.test("templates: auth link emails state the 1 hour validity and the reset p
     for (const t of ["invite", "child_confirm", "confirm_signup"] as const) {
       const { html } = _renderForTest(t, { link: "https://stem.example/auth/callback?a=1&b=2", name: "<b>Bo</b>", parent_name: "<i>P</i>" });
       assertStringIncludes(html, "This link works for 1 hour");
-      assertStringIncludes(html, "Forgot password at https://stem.example/reset-password with this email address");
+      // The same words as the reader sees them (the reset URL is a link: reset_link_is_a_real_link).
+      assertStringIncludes(
+        html.replace(/<[^>]*>/g, ""),
+        "Forgot password at https://stem.example/reset-password with this email address",
+      );
       assertStringIncludes(html, "&lt;b&gt;Bo&lt;/b&gt;");
       assertStringIncludes(html, "a=1&amp;b=2");
       assert(!html.includes("<b>Bo"));
@@ -217,12 +221,49 @@ Deno.test("every_template_uses_the_layout", async () => {
 
 Deno.test("index and script numbers stay on one line", async () => {
   await withEnv(SITE, () => {
+    // The index number is kept together where it is written; bold itself may still wrap (a future bold phrase can).
     const approved = _renderForTest("approved", TYPICAL.approved).html;
-    assert(/<strong style="[^"]*white-space:nowrap;[^"]*">SE-2031-0147<\/strong>/.test(approved), approved);
+    assert(
+      /<strong style="(?![^"]*nowrap)[^"]*"><span style="white-space:nowrap;">SE-2031-0147<\/span><\/strong>/.test(approved),
+      approved,
+    );
     const attention = _renderForTest("script_attention", TYPICAL.script_attention).html;
     assertStringIncludes(attention, '(script <span style="white-space:nowrap;">S-ABC-0001</span>)');
     return Promise.resolve();
   });
+});
+
+/** The auth templates' expiry note, up to its reset link and the words after it. */
+const RESET_LINK = (url: string) =>
+  new RegExp(
+    `Forgot password at <a href="${reEscape(url)}" style="color:#1f64ae;[^"]*text-decoration:underline;[^"]*word-break:break-all;[^"]*">${
+      reEscape(url)
+    }</a> with this email address`,
+  );
+
+Deno.test("reset_link_is_a_real_link", async () => {
+  // Ruling R44: the reset-password URL in the expiry note is a Logo Blue link, like every link (the One Blue Rule).
+  for (const t of ["invite", "child_confirm", "confirm_signup"] as const) {
+    await withEnv(SITE, () => {
+      const { html } = _renderForTest(t, TYPICAL[t]);
+      assert(RESET_LINK(`${FIXTURE_SITE}/reset-password`).test(html), `${t}: reset link`);
+      return Promise.resolve();
+    });
+    // Escaped exactly once, in the href and in the text.
+    await withEnv({ SITE_URL: "https://stem.example/a&b/" }, () => {
+      const { html } = _renderForTest(t, TYPICAL[t]);
+      assert(RESET_LINK("https://stem.example/a&amp;b/reset-password").test(html), `${t}: escaped reset link`);
+      assert(!html.includes("&amp;amp;") && !html.includes("a&b/reset-password"), `${t}: escaped once`);
+      return Promise.resolve();
+    });
+    // With no site there is no URL to link, and the words are as before.
+    await withEnv({ SITE_URL: undefined }, () => {
+      const { html } = _renderForTest(t, TYPICAL[t]);
+      assertStringIncludes(html, "Forgot password at the sign-in page with this email address");
+      assert(!html.includes("/reset-password"), `${t}: no reset link without a site`);
+      return Promise.resolve();
+    });
+  }
 });
 
 Deno.test("wordmark_without_site_url", async () => {

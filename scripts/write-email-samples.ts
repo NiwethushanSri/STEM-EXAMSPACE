@@ -8,10 +8,11 @@ import { FAMILY_TEMPLATES, FIXTURE_SITE, HARD_CASES, TYPICAL } from "../supabase
 
 const OUT = new URL("../.superpowers/sdd/2026-11-29-phase4b-family-progress/samples/emails/", import.meta.url);
 
-// A real email loads the logo from the site. The samples are opened from disk, so they point at the repository's copy of
-// the same file instead (five folders up from samples/emails/ to the repository root).
+// A real email loads the logo from the site, and the made-up site has none. The samples are opened from disk, so the
+// logo (only) points at the repository's copy of the same file, as an absolute file:/// URL that works wherever the
+// sample is opened from. Every other link keeps the made-up site.
 const SITE_LOGO = `${FIXTURE_SITE}/images/stem-examspace-logo-document.png`;
-const LOCAL_LOGO = "../../../../../apps/web/public/images/stem-examspace-logo-document.png";
+const LOCAL_LOGO = new URL("../apps/web/public/images/stem-examspace-logo-document.png", import.meta.url).href;
 
 Deno.env.set("SITE_URL", FIXTURE_SITE);
 await Deno.mkdir(OUT, { recursive: true });
