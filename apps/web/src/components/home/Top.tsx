@@ -30,7 +30,11 @@ export function bookHrefFor(exams: PublicExam[], now: Date): string {
   return state === "open" || state === "few" ? `/exams/${next.id}/book` : "/exams";
 }
 
-export function Header({ signedIn, bookHref }: { signedIn: boolean; bookHref: string }) {
+/** The public header. On the home page its links jump to sections; elsewhere (`onHome` false) they lead back to the home
+ * page's sections, and Timetable opens the full timetable. */
+export function Header({ signedIn, bookHref, onHome = true }: { signedIn: boolean; bookHref: string; onHome?: boolean }) {
+  const base = onHome ? "" : "/";
+  const timetable = onHome ? "#papers" : "/exams";
   return (
     <header className={s.header}>
       <div className={s.headerInner}>
@@ -38,9 +42,9 @@ export function Header({ signedIn, bookHref }: { signedIn: boolean; bookHref: st
           <Image src="/images/stem-examspace-logo.png" alt="Stem Examspace home" width={1062} height={369} priority />
         </Link>
         <nav aria-label="Main" className={s.navLinks}>
-          <a href="#papers">Timetable</a>
-          <a href="#analysis">Analysis</a>
-          <a href="#how">How it works</a>
+          <a href={timetable}>Timetable</a>
+          <a href={`${base}#analysis`}>Analysis</a>
+          <a href={`${base}#how`}>How it works</a>
         </nav>
         {signedIn ? (
           <Link href="/account/bookings" className={s.signIn}>
@@ -56,10 +60,10 @@ export function Header({ signedIn, bookHref }: { signedIn: boolean; bookHref: st
         </Link>
       </div>
       <nav aria-label="Sections" className={s.subnav}>
-        <a href="#papers">Timetable</a>
-        <a href="#analysis">Analysis</a>
-        <a href="#how">How it works</a>
-        <a href="#faq">Questions</a>
+        <a href={timetable}>Timetable</a>
+        <a href={`${base}#analysis`}>Analysis</a>
+        <a href={`${base}#how`}>How it works</a>
+        <a href={`${base}#faq`}>Questions</a>
       </nav>
     </header>
   );
