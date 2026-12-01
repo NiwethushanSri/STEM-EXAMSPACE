@@ -14,8 +14,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  // Share images and icons are linked by full address on the live site, which link previews need.
+  metadataBase: new URL("https://www.stemexamspace.co.uk"),
   title: "Stem Examspace",
   description: "Mock exams, marking and results for STEM subjects",
+  // The picture itself comes from opengraph-image.jpg and twitter-image.jpg beside this file.
+  openGraph: { siteName: "Stem Examspace", type: "website", locale: "en_GB" },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
