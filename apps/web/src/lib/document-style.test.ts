@@ -1,6 +1,6 @@
-import { PDFDocument } from "pdf-lib";
+import { PDFArray, PDFDocument, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadFonts } from "@/lib/document-fonts";
+import { DocumentFont, FEATURES, loadFonts } from "@/lib/document-fonts";
 import {
   CONTENT,
   DocumentWriter,
@@ -190,6 +190,103 @@ describe("kerning (Task 12k)", () => {
       pen += p.xAdvance * em;
     });
     expect(drawn.width).toBeCloseTo(pen - 100, 3);
+  });
+});
+
+/** The operators written on a PDF's pages, as its content streams hold them. */
+async function contentStreams(bytes: Uint8Array): Promise<string> {
+  const doc = await PDFDocument.load(bytes);
+  return doc
+    .getPages()
+    .flatMap((page) => {
+      const contents = page.node.Contents();
+      return contents instanceof PDFArray ? contents.asArray().map((ref) => doc.context.lookup(ref)) : [contents];
+    })
+    .map((part) => (part instanceof PDFRawStream ? Buffer.from(decodePDFRawStream(part).decode()).toString("latin1") : ""))
+    .join("\n");
+}
+
+/** A font that lays a run out for a DocumentFont. */
+type LayoutFont = NonNullable<ConstructorParameters<typeof DocumentFont>[2]>[number];
+
+describe("font guards (final review)", () => {
+  // Kerned pairs ("To", "Av", "y."), letters from the other two font files ("Ł", "ś", "ễ"), an index number, and marks
+  // that no letter holds.
+  const SAMPLE = "To Ava, Łukasz Wiśniewska-Nguyễn: SE-2026-0042, M̀m̀ y.";
+
+  it("features_unchanged: fontkit is given its own copy of the features, so they are the same after a document is made", async () => {
+    const w = await DocumentWriter.create("Test");
+    const text = w.fonts.clean(SAMPLE);
+    w.fonts.regular.widthOfTextAtSize(text, 12);
+    w.fonts.bold.draw(w.page, text, { x: 50, y: 500, size: 12 });
+    w.fonts.regular.draw(w.page, text, { x: 50, y: 400, size: 12 });
+    await w.doc.save();
+    expect(FEATURES).toEqual({ calt: false });
+  });
+
+  it("measure_and_draw_in_either_order: measuring then drawing, or drawing then measuring, give the same widths", async () => {
+    const made = async (measureFirst: boolean) => {
+      // A page that has made no document yet: nothing is laid out or embedded before this one.
+      vi.resetModules();
+      const fresh = await import("@/lib/document-fonts");
+      const doc = await PDFDocument.create();
+      const { regular, bold, clean } = await fresh.loadFonts(doc);
+      const page = doc.addPage();
+      const text = clean(SAMPLE);
+      const widths: number[] = [];
+      const measure = () => widths.push(regular.widthOfTextAtSize(text, 20), bold.widthOfTextAtSize(text, 20));
+      if (measureFirst) measure();
+      regular.draw(page, text, { x: 40, y: 500, size: 20 });
+      bold.draw(page, text, { x: 40, y: 400, size: 20 });
+      if (!measureFirst) measure();
+      const read = await readBack(await doc.save());
+      return { text, widths, features: { ...fresh.FEATURES }, drawn: read.texts.map((t) => t.width), texts: read.texts.map((t) => t.text) };
+    };
+    const first = await made(true);
+    const last = await made(false);
+    expect([first.features, last.features]).toEqual([{ calt: false }, { calt: false }]);
+    expect(first.widths).toHaveLength(2);
+    last.widths.forEach((width, i) => expect(width, `width ${i}`).toBeCloseTo(first.widths[i], 6));
+    for (const run of [first, last]) {
+      expect(run.texts).toEqual([run.text, run.text]);
+      run.drawn.forEach((width, i) => expect(width, `drawn ${i}`).toBeCloseTo(run.widths[i], 3));
+    }
+  });
+
+  it("glyphs_paired_only_when_as_many: a run laid out as more or fewer glyphs than its ids is measured and drawn unkerned, whole", async () => {
+    type Fontkit = Parameters<PDFDocument["registerFontkit"]>[0];
+    const fontkit = ((await import("@pdf-lib/fontkit")) as unknown as { default: Fontkit }).default;
+    const bytes = new Uint8Array(await (await fetchFromPublic("/fonts/plus-jakarta-sans-latin-400-normal.woff")).arrayBuffer());
+    const real = fontkit.create(bytes);
+    const text = "To Ava";
+    for (const extra of [1, -1]) {
+      const doc = await PDFDocument.create();
+      doc.registerFontkit(fontkit);
+      const embedded = await doc.embedFont(bytes, { subset: true, features: { calt: false } });
+      // fontkit's layout with one glyph more (the last one twice) or one fewer than the ids pdf-lib encodes for the run.
+      function wrong<T>(list: T[]): T[] {
+        return extra > 0 ? [...list, list[list.length - 1]] : list.slice(0, list.length - 1);
+      }
+      const stub = {
+        unitsPerEm: real.unitsPerEm,
+        layout: (s: string, features?: Record<string, boolean>) => {
+          const run = real.layout(s, features);
+          return { glyphs: wrong(run.glyphs), positions: wrong(run.positions) };
+        },
+      };
+      const font = new DocumentFont([embedded], 0, [stub as unknown as LayoutFont]);
+      // Measured unkerned: the glyphs' own widths, as pdf-lib measures the run.
+      expect(font.widthOfTextAtSize(text, 20), `${extra}`).toBeCloseTo(embedded.widthOfTextAtSize(text, 20), 6);
+      font.draw(doc.addPage(), text, { x: 100, y: 400, size: 20 });
+      const saved = await doc.save();
+      const content = await contentStreams(saved);
+      expect(content, `${extra}`).not.toContain("undefined");
+      expect(content, `${extra}`).toMatch(/> Tj/);
+      expect(content, `${extra}`).not.toMatch(/\] TJ/);
+      const [drawn] = (await readBack(saved)).texts;
+      expect(drawn.text, `${extra}`).toBe(text);
+      expect(drawn.width, `${extra}`).toBeCloseTo(font.widthOfTextAtSize(text, 20), 3);
+    }
   });
 });
 

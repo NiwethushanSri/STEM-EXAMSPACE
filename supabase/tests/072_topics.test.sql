@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(111);
+select plan(121);
 select tests.assert_no_owner();
 
 -- ---------------------------------------------------------------------------------------------
@@ -8,7 +8,8 @@ select tests.assert_no_owner();
 -- topics_reorder, topic_retire, exam_topics_get, exam_topics_save).
 -- People: an admin, a teacher of subject 1, a teacher of subject 2, a tutor, a corrector, a student, a parent.
 -- Exams (all subject 1 unless named): e (tests.results_exam, level gcse), e2 (subject 2, gcse), e0 (no level), s (marking
--- not opened, with tests.structure, gcse), pub (prepared and published, gcse), kept (marking not opened, with tests.structure, gcse).
+-- not opened, with tests.structure, gcse), pub (prepared and published, gcse), kept (marking not opened, with tests.structure, gcse),
+-- lv (as kept; its level is changed to A level and back at the end).
 -- Paper of tests.results_exam: 1 (10), 2(a) (3), 2(b) (5), 3 (6), 4 (5); question 2 has parts.
 -- ---------------------------------------------------------------------------------------------
 create temp table c (name text primary key, id uuid not null);
@@ -336,6 +337,36 @@ select is(pg_temp.code(pg_temp.sset('s', '1', null)), 'ok', 'a structure save re
 select is((select count(*)::int from public.question_topics qt where qt.question_id = (select id from s_q1)), 0, 'the removed question loses its tags');
 select is(pg_temp.has('s', '2(b)'), 'Geometry', 'a question that stays keeps its tags');
 select is((select count(*)::int from public.topics where id = pg_temp.k('alg')), 1, 'and the topic itself is not touched');
+
+-- ---------------------------------------------------------------------------------------------
+-- level_change_leaves_old_tags_unread (final review I1): after the exam's level changes, its GCSE tags stay in the table
+-- but exam_topics_get does not return them, so they do not count towards the five; a save with the new level's topics
+-- succeeds and drops them; set back to GCSE, a tag that was never saved over is read again.
+-- ---------------------------------------------------------------------------------------------
+insert into kv values ('lv', tests.marking_exam(1));
+select tests.structure(pg_temp.k('lv'));
+update public.exams set level = 'gcse' where id = pg_temp.k('lv');
+select is(pg_temp.code(pg_temp.tags('admin', 'lv', jsonb_build_array(pg_temp.tg('lv', '1', array['alg', 'geo', 'num', 'trig', 't5']),
+  pg_temp.tg('lv', '2(a)', array['geo'])))), 'ok', 'an exam is tagged at GCSE: five topics on Q1, one on Q2(a)');
+select is(pg_temp.code(pg_temp.as('admin', format('select public.exam_level_series_set(%L::uuid, %L, null::uuid)', pg_temp.k('lv'), 'a_level'))),
+  'ok', 'the exam''s level is changed to A level');
+select is(array[pg_temp.has('lv', '1'), pg_temp.has('lv', '2(a)')], array['Algebra 1,Five,Geometry,Number,Trigonometry 2', 'Geometry'],
+  'the GCSE tags are not deleted');
+select is((select count(*)::int from jsonb_array_elements(pg_temp.get('admin', 'lv') -> 'questions') x, jsonb_array_elements(x -> 'topic_ids') y),
+  0, 'exam_topics_get returns no GCSE tag on any question');
+select is((select string_agg(x ->> 'name', ',' order by o) from jsonb_array_elements(pg_temp.get('admin', 'lv') -> 'topics') with ordinality t(x, o)),
+  'Algebra', 'and offers the A level topics');
+select is(pg_temp.code(pg_temp.tags('admin', 'lv', jsonb_build_array(pg_temp.tg('lv', '1', array['alg_a'])))), 'ok',
+  'a save with the A level topic succeeds on the question that carried five GCSE ones');
+select is(array[pg_temp.has('lv', '1'), pg_temp.has('lv', '2(a)')], array['Algebra', 'Geometry'],
+  'the save drops Q1''s GCSE tags; Q2(a), not sent, keeps its own');
+select is((select x -> 'topic_ids' from jsonb_array_elements(pg_temp.get('admin', 'lv') -> 'questions') x where x ->> 'label' = '1'),
+  jsonb_build_array(pg_temp.k('alg_a')), 'exam_topics_get returns the new tag');
+select is(pg_temp.code(pg_temp.as('admin', format('select public.exam_level_series_set(%L::uuid, %L, null::uuid)', pg_temp.k('lv'), 'gcse'))),
+  'ok', 'the level is set back to GCSE');
+select is(array[(select x -> 'topic_ids' from jsonb_array_elements(pg_temp.get('admin', 'lv') -> 'questions') x where x ->> 'label' = '2(a)'),
+                (select x -> 'topic_ids' from jsonb_array_elements(pg_temp.get('admin', 'lv') -> 'questions') x where x ->> 'label' = '1')],
+  array[jsonb_build_array(pg_temp.k('geo')), '[]'::jsonb], 'Q2(a)''s GCSE tag is read again; Q1''s A level tag is not');
 
 select * from finish();
 rollback;

@@ -33,7 +33,7 @@ The staff side of 4B (the operations dashboard, academic reports and exports) is
   - "Progress report ready": "{child}'s progress report now includes {series}. Sign in to download it.", to linked parents only, once per child per series.
 - **The progress report** (PDF, made in the browser): a summary page (the child's first name and index number, the dates covered, each subject with its latest grade or percentage, trend and forecast, and the results of the most recently finished series marked "New"), then a page per subject and level (the chart, every result, topic strengths, the latest "Topics to revise", the notes). It is named `progress-report-{first name}-{index number}-{date}.pdf`.
 - **The 4A results statement is redrawn** in the same style as the report. Same figures as before; where it was sat now reads "At the centre" or "At home", as on the website.
-- **Every email** (all 17, family and staff) now has one branded layout: the logo, the message in a white card, a blue button where there is a link, the link written out under it, and a short footer. The words of every email are unchanged.
+- **Every email** (all 17, family and staff) now has one branded layout: the logo, the message in a white card, a blue button where there is a link, the link written out under it, and a short footer. Each message keeps its words. What is new is the button labels ("See the results", "See the result", "Read the note", "Download the report"), "Or copy this link:" above the written-out link, and the footer. The sign-in links (in the invitation, set-up and sign-up emails) are now also written out as visible text.
 - **What families never see, as in 4A:** anything about another child, marker names or ids, marking notes, or anything not published. A withdrawn result drops off the line until it is published again. Another family's child or result answers "page not found".
 
 ### For teachers
@@ -121,7 +121,7 @@ Every command to type in these notes is for PowerShell on your Windows computer.
 
 **Before you start**
 
-- **Phases 1A to 4A go first.** They are merged to main. This branch was built on 4A (commit 78a2d1e). Main has since gained a small fix (staff tables on phones, pull request #8); it merges with this branch without a conflict (checked on 1 December).
+- **Phases 1A to 4A go first.** They are merged to main. This branch was built on 4A (commit 78a2d1e). Main has since gained the new staff menu (pull request #9) and a fix for staff tables on phones (pull request #8). Main, with both, is merged into this branch at commit c29605c. One file conflicted, the staff menu (`AppShell.tsx`). It was resolved by hand: main's menu was kept, and this part's Series, Topics and Results entries were added and checked. The website deploy at the end (step 3) carries main's changes too, if they are not live yet.
 - **Nothing has been deployed** to the live project, the website host or the processing server.
 - **Take a backup, or confirm point-in-time recovery is on,** for the live database.
 - **Pick a time with no exam running and no marking open.**
@@ -132,7 +132,7 @@ Every command to type in these notes is for PowerShell on your Windows computer.
   npx supabase db reset --local
   ```
 
-- **Check which project your copy is linked to.** `npm run db:push`, `npm run fn:deploy` and the one-function deploy below act on that project at once, with no question asked. To see it:
+- **Check which project your copy is linked to.** `npm run db:push` and `npm run fn:deploy` act on that project at once, with no question asked (the dry run below only looks at it). To see it:
 
   ```powershell
   Get-Content supabase\.temp\linked-project.json
@@ -141,52 +141,96 @@ Every command to type in these notes is for PowerShell on your Windows computer.
   Its `name` must be the live project's, not the staging one's.
 - **Gates before any deploy:** see "Owner gates" below.
 
-**The five releases.** Each can go out on its own, in order, or all together from the final version. Going all together is simpler; the order inside is the same. Each release needs the website. The last commit of each release is given, if you deploy them one at a time.
+**The five releases.** They go out in this order: the database migrations, release by release, each followed by its checks; then the Edge Functions; then the website, once. All of it comes from the latest commit of this branch, the one that carries these notes (it contains main), or from main once this branch is merged into it. The website goes once, at the end, because the commits of releases 1 to 4 do not have main's new staff menu or the fix for staff tables on phones, so a website deployed from them would take those off the live site. The migrations and the functions come from the latest commit too: the final review's fixes changed four of the migrations in place, so each release's own commit holds an older copy.
 
-| Release | What it brings | Migrations | Edge Functions | Last commit |
-|---|---|---|---|---|
-| 1 | Level, series and topics (staff only) | 20261129000001, 20261129000002 | none | d078349 |
-| 2 | Family progress pages and the parent dashboard | 20261129000003 | none | e306e28 |
-| 3 | What teachers, tutors and admins see, with the marked script | 20261129000004 | `result-pictures` only | b210fab |
-| 4 | Notes from teachers and tutors | 20261129000005 | every function (`_shared/email.ts` changed) | aad31ab |
-| 5 | The progress report, "Tell parents", the new statement and email layout | 20261129000006 | every function again (`_shared/email.ts` changed) | 8052a65 |
+| Release | What it brings | Migrations | Edge Functions |
+|---|---|---|---|
+| 1 | Level, series and topics (staff only) | 20261129000001, 20261129000002 | none |
+| 2 | Family progress pages and the parent dashboard | 20261129000003 | none |
+| 3 | What teachers, tutors and admins see, with the marked script | 20261129000004 | `result-pictures` |
+| 4 | Notes from teachers and tutors | 20261129000005 | every function (`_shared/email.ts` changed) |
+| 5 | The progress report, "Tell parents", the new statement and email layout | 20261129000006 | every function again (`_shared/email.ts` changed) |
 
-**Steps for each release**
+You can stop after any release's migrations. The live website calls none of the new functions, so it keeps working as it is. The new pages appear only when the website goes out, at the end, and that needs all six migrations.
 
-1. **The migrations first, in order**, by your go-ahead only. All together: 20261129000001 to 20261129000006 in one push.
+**Step 1: the migrations, by your go-ahead only.** `npm run db:push` pushes every migration in `supabase\migrations` that the live database does not have yet. It runs `supabase db push --remote --yes` on the linked project. **It changes the live database at once, with no question asked.**
 
-   ```powershell
-   npm run db:push
-   ```
+- **All together** (simpler): push all six at once, then do the checks of releases 1 to 5 in turn (see "Check afterwards").
 
-   **This changes the live database at once, with no question asked.** It runs `supabase db push --remote --yes` on the linked project.
-2. **Then the website and, where the table says so, the Edge Functions.** No new secret is needed in any release.
-   - **Every function** (releases 4 and 5, and an all-together deploy):
+  ```powershell
+  npm run db:push
+  ```
 
-     ```powershell
-     npm run fn:deploy
-     ```
+- **One release at a time:** set the later migrations aside in a folder next to the repository, then bring each release's file back before its push. First, the folder:
 
-     Not every function sends email, but releases 4 and 5 redeploy them all on purpose: one command, so nothing is missed.
-   - **`result-pictures` alone** (release 3):
+  ```powershell
+  New-Item -ItemType Directory -Force ..\held-migrations
+  ```
 
-     ```powershell
-     npx supabase functions deploy result-pictures --yes --import-map supabase/functions/deno.json
-     ```
+  Then set aside 20261129000003 to 20261129000006:
 
-   Both commands change the live functions at once, with no question asked.
+  ```powershell
+  Move-Item supabase\migrations\20261129000003_*.sql, supabase\migrations\20261129000004_*.sql, supabase\migrations\20261129000005_*.sql, supabase\migrations\20261129000006_*.sql ..\held-migrations
+  ```
 
-   Which goes first:
-   - **Release 3:** `result-pictures` before or with the website. The new staff result pages need it to show the script's pictures.
-   - **Release 4:** either order.
-   - **Release 5, and an all-together deploy: the website first, then the functions.** The emails load the logo from the website (`{site}/images/stem-examspace-logo-document.png`). Until the website serves that file, every email shows a broken image where the logo should be. Check that the address opens in a browser before you deploy the functions. In an all-together deploy, deploy the functions straight after the website: in the minutes between, staff result pages show a script without its pictures.
+  Before each push, see what it would push. This changes nothing:
+
+  ```powershell
+  npx supabase db push --remote --dry-run
+  ```
+
+  For release 1 it must list 20261129000001 and 20261129000002 only. Then push, and do release 1's checks:
+
+  ```powershell
+  npm run db:push
+  ```
+
+  For each later release, bring its file back, look again with the dry run (it must list that one file only), then push with `npm run db:push` and do its checks. Release 2:
+
+  ```powershell
+  Move-Item ..\held-migrations\20261129000003_*.sql supabase\migrations
+  ```
+
+  Release 3:
+
+  ```powershell
+  Move-Item ..\held-migrations\20261129000004_*.sql supabase\migrations
+  ```
+
+  Release 4:
+
+  ```powershell
+  Move-Item ..\held-migrations\20261129000005_*.sql supabase\migrations
+  ```
+
+  Release 5:
+
+  ```powershell
+  Move-Item ..\held-migrations\20261129000006_*.sql supabase\migrations
+  ```
+
+  When all are back, `git status` shows no change under `supabase\migrations`. Then remove the empty folder:
+
+  ```powershell
+  Remove-Item ..\held-migrations
+  ```
+
+**Step 2: the Edge Functions, once all six migrations are in.** One command deploys every function, which covers every release. No new secret is needed.
+
+```powershell
+npm run fn:deploy
+```
+
+It changes the live functions at once, with no question asked. Not every function sends email, but all are redeployed on purpose: one command, so nothing is missed.
+
+**Step 3: the website, once, straight after the functions,** from the same latest commit (or main, once this branch is merged). Deploy it as usual. The emails load the logo from the website (`{site}/images/stem-examspace-logo-document.png`), and only the new website serves it. So in the minutes between steps 2 and 3, an email that goes out shows a broken image where the logo should be. Pick a quiet time, and keep the gap short. Once the website is out, check that the address opens in a browser.
 
 **Release 5 also brings:**
 - the brand font files in `apps/web/public/fonts/` (Plus Jakarta Sans, six small files), with their licence (`OFL.txt`, the SIL Open Font Licence, which allows this use);
 - one new package, `@pdf-lib/fontkit` (MIT licence), in `apps/web/package.json` and the lock file. The website host installs it as usual;
 - the document logo, `apps/web/public/images/stem-examspace-logo-document.png`;
 - the restyled results statement;
-- the new email layout, `supabase/functions/_shared/email-layout.ts`. Because `_shared/email.ts` changed, every function that sends email is redeployed (with `npm run fn:deploy`, every function is). The website goes first (step 2 above).
+- the new email layout, `supabase/functions/_shared/email-layout.ts`. Because `_shared/email.ts` changed, every function that sends email is redeployed (with `npm run fn:deploy`, every function is). The website goes straight after (step 3 above).
 
 The processing server did not change in this part.
 
@@ -194,23 +238,37 @@ The processing server did not change in this part.
 
 Run the SQL below in the live project's SQL editor (the Supabase dashboard, "SQL Editor"), not in PowerShell.
 
-- **Release 1.**
-  - On /admin/exams, see "No level" and the count line. Compare the count with this (it is the owner gate on `countUnlevelled`, below):
+**After each release's migrations** (the live website is still the old one):
+
+- **Every release.**
+  - This still shows `statement_timeout=8s` and `statement_timeout=5min`:
 
     ```sql
-    select count(*) from public.exams e join public.exam_results r on r.exam_id = e.id where r.state = 'published' and e.level is null;
+    select rolconfig from pg_roles where rolname in ('authenticated', 'service_role');
     ```
+  - The live site still works: a test parent opens a published result and its script's pictures, and an admin opens /admin/exams.
+- **Release 1.** Note this count. Once the website is out, /admin/exams must show the same number (it is the owner gate on `countUnlevelled`, below):
+
+  ```sql
+  select count(*) from public.exams e join public.exam_results r on r.exam_id = e.id where r.state = 'published' and e.level is null;
+  ```
+- **Release 3.** Note this count. Once the website is out, it goes up by one for each staff opening of a script:
+
+  ```sql
+  select count(*) from public.audit_log where action = 'result_script_viewed';
+  ```
+
+**After the functions and the website** (steps 2 and 3):
+
+- **Release 1.**
+  - On /admin/exams, see "No level" and the count line, with the number you noted.
   - Set a level and a series on a test exam. Add a test series and a topic. Tag a question on the test exam's structure page and save.
 - **Release 2.**
   - A test parent with a published result on a levelled test exam sees the "Your progress" card and its subject page.
   - Signed in as a second test parent, open the first child's progress page by its address: "This page could not be found."
 - **Release 3.**
   - A test teacher sees "Results" with their subjects' exams only, and a result's marked script with its pictures.
-  - This count goes up by one for each opening:
-
-    ```sql
-    select count(*) from public.audit_log where action = 'result_script_viewed';
-    ```
+  - The count you noted goes up by one for each opening.
   - A result of another subject, opened by its address: "This page could not be found."
 - **Release 4.**
   - A test teacher writes a note on a test child. The test parent sees it on the dashboard ("New note"), the subject page and the result. With email on, the email arrives and does not carry the note's words.
@@ -220,11 +278,6 @@ Run the SQL below in the live project's SQL editor (the Supabase dashboard, "SQL
   - `{site}/images/stem-examspace-logo-document.png` and `{site}/fonts/plus-jakarta-sans-latin-400-normal.woff` open in a browser.
   - Mark a test series finished and press "Tell parents": the count shows before you confirm, and the page says how many were queued.
   - Send yourself a real test email and look at it in Gmail, Outlook and Apple Mail (owner gate, below).
-- **Every release.** This still shows `statement_timeout=8s` and `statement_timeout=5min`:
-
-  ```sql
-  select rolconfig from pg_roles where rolname in ('authenticated', 'service_role');
-  ```
 
 **Staging.** Email is off on staging, so no note or report emails go there; the notes still show. You push to staging yourself; both commands below need staging's database password. First see what it holds (without `--remote`, this command lists only the local test copy):
 
@@ -295,11 +348,12 @@ Before any deploy:
 
 - **The local database was rebuilt from nothing** with every migration in order (`npx supabase db reset --local`), 20261129000001 to 20261129000006 included. That worked first time.
 - **Database tests: 76 files and 5,126 checks, all passing, in one run** of `npm run db:test:local`, with about 0.9 to 1.2 GB free. The new files are 071 to 076 (levels and series 53, topics 111, what families read 52, what staff read 36, notes 36, "Tell parents" 21). 064 to 070, 4A's results tests, pass unchanged. The timing checks passed too, but are only trusted with 2 GB free (owner gate 3).
+- **After the final review's fixes**, the local database was rebuilt again and the tests run again: **76 files and 5,142 checks, all passing** (levels and series now 55, topics 121, what families read 56), and **774 website tests passed**.
 - **Edge Function tests: 211 passed, 0 failed, 1 skipped,** with the local functions server running (it was stopped afterwards). A first run had 6 failures, all in `paper-release-notify`, which this part did not change: this copy's local test settings file had no `CRON_SECRET`. A made-up local value was added to that file (it is never committed) and the second run passed.
 - **Website tests: 771 passed** (2 sample writers are skipped by design). **Shared code tests: 273 passed.**
 - **Type checks:** the shared code is clean. The website has one error, `LayoutProps` in `app/layout.tsx`. That name comes from types Next.js writes when it builds, and this copy has never been built, so it is not a fault in the code; the build gate clears it.
 - **The linter:** no errors, and the same 2 old warnings about `<img>`.
-- **This branch merges with main without a conflict** (checked, not merged).
+- **Main is merged into this branch** at commit c29605c (pull requests #8 and #9). One file, the staff menu (`AppShell.tsx`), conflicted and was resolved by hand; the menu entries were checked.
 - **Not run:** the website build and the browser tests (owner gates 1 and 2); a real phone, iPad or mail client.
 - **Emails** were looked at in headless Edge only, at 600 and 375 pixels wide, without the brand font installed (they fall back to Segoe UI or Helvetica, as planned).
 
@@ -317,6 +371,7 @@ Before any deploy:
 - **The report button shows once a child has a published result.** Before that the progress card, with its button, is hidden; the design said "at any time", but a report would only say "No results yet."
 - **Lists are capped:** a family's or a staff member's lists at 500, a teacher's exam results at 2,000 candidates, each saying so when it hits the limit.
 - **A refresh of a staff result page counts as another opening** of the script in the audit log.
+- **The audit row records when staff open a script** on its result page. Links to pictures for page ids someone already holds (an admin from the scripts pages, or a teacher who marked the script) are not audited separately.
 - **The new pages have not been opened in a browser yet.** The browser tests (owner gate 1) will be the first time, then your own look (owner gate 4). The PDFs and the emails were looked at as samples.
 
 ## Not in this part

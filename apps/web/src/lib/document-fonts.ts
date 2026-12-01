@@ -7,14 +7,15 @@
  * stack of three fonts, in this order: latin, latin-ext, vietnamese. A `DocumentFont` is one weight's stack. It draws a
  * string run by run: each character goes to the first font in the stack that has it, the characters next to each other
  * in one font are one run, and each run starts where the last one ended. It measures a string the same way, as the sum
- * of its runs. The fonts are embedded as subsets, so a document carries only the glyphs it draws.
+ * of its runs. The fonts are embedded as subsets, so a document carries only the glyphs of the text it measures or draws.
  *
  * Kerning (R38): fontkit lays each run out as the font says, with the font's pair kerning, and the run is measured and
  * drawn as laid out. A string is drawn as one PDF text object: each run is shown with TJ, its glyph ids with a number
  * between two of them wherever the font kerns the pair, so the text copies out of a viewer as it was written, with no
  * stray spaces. Where the font sets a combining mark over its letter (an "m" with a grave accent, which no letter holds),
  * the mark is moved over by such numbers and raised with the text rise. There is no kerning between two runs, as they are
- * in different fonts. Helvetica is drawn unkerned, as before.
+ * in different fonts. Helvetica is drawn unkerned, as before. So is a run that fontkit lays out as more or fewer glyphs
+ * than pdf-lib encodes for it (which should never happen): it is measured and drawn as its glyphs' own widths, with Tj.
  *
  * The files are fetched from the site once a page, when the first document is made, and read once; fontkit (which
  * pdf-lib needs to embed them) is loaded only then. A file that has not come within 15 s is given up. If any file cannot
@@ -64,8 +65,10 @@ type LayoutFont = ReturnType<Fontkit["create"]>;
 
 /** The font's own features (its pair kerning among them) less its contextual alternates, which draw a hyphen after a digit
  * as a minus sign: index numbers and exam codes print exactly as typed ("SE-2026-0042"), for people who read them off the
- * paper and type them in (R36). Used both to embed the fonts and to lay their runs out. */
-const FEATURES = { calt: false };
+ * paper and type them in (R36). Used both to embed the fonts and to lay their runs out. fontkit writes into the features it
+ * is given (every feature it used, set to true), so each `layout` and each `embedFont` gets its own copy and this one never
+ * changes: what a run measures cannot depend on what was laid out before it. Exported for the test that checks this. */
+export const FEATURES = { calt: false };
 
 /** How far, in em, a letter's ink can reach past its advance width, by weight. Plus Jakarta Sans: î, ĩ, ĭ, ȋ and the
  * Vietnamese Ư reach 0.063 em in regular and 0.087 em in bold (its bold "f" stays inside its advance), measured from
@@ -91,7 +94,7 @@ type Layout = { width: number; glyphs?: PlacedGlyph[] };
 
 /** A run as fontkit lays it out, with the documents' features (the font's kerning among them). */
 function layOut(font: LayoutFont, text: string): Layout {
-  const { glyphs, positions } = font.layout(text, FEATURES);
+  const { glyphs, positions } = font.layout(text, { ...FEATURES });
   const em = 1000 / font.unitsPerEm;
   const placed = glyphs.map((glyph, i) => ({
     width: glyph.advanceWidth * em,
@@ -107,6 +110,11 @@ function showAdjusted(page: PDFPage, items: (string | number)[]): PDFOperator {
   const array = PDFArray.withContext(page.doc.context);
   for (const item of items) array.push(typeof item === "string" ? PDFHexString.of(item) : PDFNumber.of(item));
   return PDFOperator.of(PDFOperatorNames.ShowTextAdjusted, [array]);
+}
+
+/** A run's glyph ids in its embedded font, four hex digits each. Encoding a run also puts its glyphs in the subset. */
+function glyphIds(run: Run): string[] {
+  return run.font.encodeText(run.text).asString().match(/.{4}/g) ?? [];
 }
 
 const BLACK = rgb(0, 0, 0);
@@ -149,14 +157,19 @@ export class DocumentFont {
     return runs;
   }
 
-  /** A run measured, kerned in a font that has a layout font; Helvetica's as pdf-lib measures it. */
+  /**
+   * A run measured, kerned in a font that has a layout font; Helvetica's as pdf-lib measures it. A kerned run is drawn by
+   * pairing its glyph ids with its laid-out glyphs, one for one, so it is kerned only when the two are as many. Should they
+   * ever differ, it is measured as pdf-lib measures it, unkerned, and `show` draws it so: the measure and the drawing agree.
+   */
   private layout(run: Run): Layout {
     const index = this.stack.indexOf(run.font);
     const key = `${index}:${run.text}`;
     let layout = this.layouts.get(key);
     if (!layout) {
       const font = this.layoutFonts[index];
-      layout = font ? layOut(font, run.text) : { width: run.font.widthOfTextAtSize(run.text, 1) };
+      const kerned = font ? layOut(font, run.text) : null;
+      layout = kerned && kerned.glyphs?.length === glyphIds(run).length ? kerned : { width: run.font.widthOfTextAtSize(run.text, 1) };
       this.layouts.set(key, layout);
     }
     return layout;
@@ -187,14 +200,15 @@ export class DocumentFont {
   /**
    * Shows a run from the pen and leaves the pen at its end. A kerned run is shown with TJ: its glyph ids, with a number
    * wherever the pen must move other than by a glyph's own width (the kerning after it, or a mark moved over its letter);
-   * a mark the font raises is shown with the text rise. Helvetica's run is shown whole with Tj.
+   * a mark the font raises is shown with the text rise. Helvetica's run is shown whole with Tj, and so is a run whose
+   * laid-out glyphs are not as many as its glyph ids (see `layout`), so no glyph is ever paired with nothing.
    */
   private show(page: PDFPage, run: Run, size: number): PDFOperator[] {
     // The run's glyph ids in the embedded font, four hex digits each; encoding it also puts its glyphs in the subset.
     const hex = run.font.encodeText(run.text);
     const { glyphs } = this.layout(run);
-    if (!glyphs) return [showText(hex)];
     const ids = hex.asString().match(/.{4}/g) ?? [];
+    if (!glyphs || glyphs.length !== ids.length) return [showText(hex)];
     const operators: PDFOperator[] = [];
     let items: (string | number)[] = [];
     let rise = 0;
@@ -326,7 +340,7 @@ export async function loadFonts(doc: PDFDocument): Promise<DocumentFonts> {
   try {
     const { fontkit, files, layouts, capHeight } = await loadBrandFont();
     doc.registerFontkit(fontkit);
-    const embed = (stack: Uint8Array[]) => Promise.all(stack.map((bytes) => doc.embedFont(bytes, { subset: true, features: FEATURES })));
+    const embed = (stack: Uint8Array[]) => Promise.all(stack.map((bytes) => doc.embedFont(bytes, { subset: true, features: { ...FEATURES } })));
     const [regular, bold] = await Promise.all([embed(files.regular), embed(files.bold)]);
     return documentFonts(new DocumentFont(regular, BRAND_OVERHANG.regular, layouts.regular), new DocumentFont(bold, BRAND_OVERHANG.bold, layouts.bold), capHeight);
   } catch {

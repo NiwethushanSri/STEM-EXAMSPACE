@@ -21,6 +21,10 @@
 --                                               [{question_id, label, max_mark, topic_ids}]}: the subject and level's topics
 --                                               in position order and the questions that carry marks (leaves with a
 --                                               max_mark) in paper order; level_required when the exam has no level.
+--                                               topic_ids holds only topics of the exam's subject and level as they are now:
+--                                               a tag left from before a change of level or subject is kept in
+--                                               question_topics but not read, so it is not shown and does not count towards
+--                                               the five; the question's next save drops it (final review I1).
 --   exam_topics_save(p_exam, p_tags)            p_tags = [{question_id, topic_ids}]; only listed questions change, each
 --                                               gets exactly its topic_ids (an empty list clears it). {ok, tagged}: how many
 --                                               mark-carrying questions carry a topic. invalid_input, level_required,
@@ -252,7 +256,10 @@ begin
     'questions', coalesce((select jsonb_agg(jsonb_build_object('question_id', q.question_id, 'label', q.label,
                               'max_mark', q.max_mark,
                               'topic_ids', coalesce((select jsonb_agg(qt.topic_id order by qt.topic_id)
-                                                     from public.question_topics qt where qt.question_id = q.question_id), '[]'::jsonb))
+                                                     from public.question_topics qt
+                                                     join public.topics t on t.id = qt.topic_id
+                                                       and t.subject_id = v_exam.subject_id and t.level = v_exam.level
+                                                     where qt.question_id = q.question_id), '[]'::jsonb))
                             order by q.path)
                            from public.results_questions(p_exam) q where q.leaf and q.max_mark is not null), '[]'::jsonb));
 end;

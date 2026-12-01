@@ -1,13 +1,14 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(53);
+select plan(55);
 select tests.assert_no_owner();
 
 -- ---------------------------------------------------------------------------------------------
 -- Phase 4B, Task 1: a level and a series on exams (exam_series, exams.level, exams.series_id, exam_series_list,
 -- exam_series_save, exam_series_finish, exam_level_series_set).
 -- People: an admin, a teacher of subject 1 (teacher_subjects), a second teacher of no subject, a tutor, a corrector,
--- a student, a parent. Exams: d1 (draft, subject 1), p1 (published, subject 1), d2 (draft, subject 2).
+-- a student, a parent; at the end, a pending teacher of subject 1. Exams: d1 (draft, subject 1), p1 (published, subject 1),
+-- d2 (draft, subject 2).
 -- ---------------------------------------------------------------------------------------------
 create temp table c (name text primary key, id uuid not null);
 grant select on c to public;
@@ -139,6 +140,16 @@ select is(pg_temp.code(pg_temp.fin('student', pg_temp.k('spring'), true)), 'forb
 select is(pg_temp.code(pg_temp.as('teacher', 'select public.exam_series_list()')), 'ok', 'a teacher lists series');
 select is(pg_temp.code(pg_temp.as('parent', 'select public.exam_series_list()')), 'forbidden', 'a parent cannot list series');
 select is(pg_temp.code(pg_temp.as('tutor', 'select public.exam_series_list()')), 'forbidden', 'a tutor cannot list series');
+
+-- pending_teacher_is_not_a_teacher (final review M2): a teacher who is not active yet, with a subject, is refused as anyone
+-- else is, as save_exam refuses them.
+insert into c values ('teacherp', tests.create_user('teacher', 'pending'));
+insert into public.teacher_subjects (teacher_id, subject_id) values (pg_temp.uid('teacherp'), 1);
+select is(array[pg_temp.as('teacherp', 'select public.exam_series_list()'), pg_temp.setl('teacherp', pg_temp.k('d1'), 'year_9', null),
+    pg_temp.as('parent', 'select public.exam_series_list()'), pg_temp.setl('parent', pg_temp.k('d1'), 'year_9', null)],
+  array_fill('{"ok": false, "code": "forbidden"}'::jsonb, array[4]),
+  'a pending teacher of the subject cannot list series or set a draft''s level: the same answer as a parent''s');
+select is((select e.level::text from public.exams e where e.id = pg_temp.k('d1')), 'gcse', 'and the draft''s level is unchanged');
 
 select * from finish();
 rollback;

@@ -14,7 +14,9 @@
 -- snapshot spells a present candidate's status 'present'. For a status other than present a point has no marks and no
 -- questions. On a present point, questions is every question of the paper (top-level and parts, in paper order) with the
 -- published leaf marks of the snapshot's question_marks (never the live marking tables), and topic_ids, the question's
--- topics as they are now (retired ones too), not as they were at publication.
+-- topics as they are now (retired ones too), not as they were at publication. topic_ids holds only topics of the exam's
+-- subject and level as they are now: a tag left from before a change of level or subject is not read, so the progress
+-- view scores the same topics as the result page (final review I1).
 --
 -- Added:
 --   my_children()               {ok, children: [{student_id, first_name, index_number}]}: a student gets themself, a parent
@@ -86,6 +88,7 @@ as $$
                 'not_attempted', coalesce((m.e ->> 'not_attempted')::boolean, false),
                 'topic_ids', coalesce((select jsonb_agg(qt.topic_id order by t.position, t.id)
                                        from public.question_topics qt join public.topics t on t.id = qt.topic_id
+                                         and t.subject_id = k.subject_id and t.level = k.level
                                        where qt.question_id = q.id), '[]'::jsonb))
               order by rq.path)
             from public.exam_questions q

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(52);
+select plan(56);
 select tests.assert_no_owner();
 
 -- ---------------------------------------------------------------------------------------------
@@ -414,6 +414,39 @@ select is(array[pg_temp.extras('stuA', pg_temp.k('h:1')) -> 'topics' = pg_temp.r
   'my_result_extras: the questions, option groups and topics of that one result (6 questions; one option group; its subject and level''s topics)');
 select is((select count(*)::int from jsonb_array_elements(pg_temp.extras('stuA', pg_temp.k('sm')) -> 'questions')), 6,
   'my_result_extras: a present result in a small cohort gives its questions too');
+
+-- ---------------------------------------------------------------------------------------------
+-- level_change_leaves_old_topics_out (final review I1): h:2's Q1 is tagged at GCSE, then the exam is set to A level. The
+-- point carries no GCSE topic (the tag is kept, not read), the result page's extras agree, and set back the tag is read again.
+-- ---------------------------------------------------------------------------------------------
+insert into res values ('lv_tag', pg_temp.as('admin', format('select public.exam_topics_save(%L::uuid, %L::jsonb)', pg_temp.exam_of(pg_temp.k('h:2')),
+  jsonb_build_array(jsonb_build_object('question_id', pg_temp.q(pg_temp.exam_of(pg_temp.k('h:2')), '1'), 'topic_ids', jsonb_build_array(pg_temp.k('geo')))))));
+insert into res values ('lv_tagged', pg_temp.prog('stuA', 'stuA'));
+insert into res values ('lv_set', pg_temp.as('admin', format('select public.exam_level_series_set(%L::uuid, %L, null::uuid)',
+  pg_temp.exam_of(pg_temp.k('h:2')), 'a_level')));
+insert into res values ('lv_prog', pg_temp.prog('stuA', 'stuA'));
+select is(array[pg_temp.code(pg_temp.r('lv_tag')), pg_temp.code(pg_temp.r('lv_set')),
+    pg_temp.tags(pg_temp.pt(pg_temp.r('lv_tagged'), pg_temp.k('h:2')), '1', pg_temp.exam_of(pg_temp.k('h:2'))),
+    pg_temp.pt(pg_temp.r('lv_prog'), pg_temp.k('h:2')) ->> 'level',
+    pg_temp.tags(pg_temp.pt(pg_temp.r('lv_prog'), pg_temp.k('h:2')), '1', pg_temp.exam_of(pg_temp.k('h:2'))),
+    (select count(*)::text from public.question_topics qt where qt.question_id = pg_temp.q(pg_temp.exam_of(pg_temp.k('h:2')), '1'))],
+  array['ok', 'ok', 'Geometry', 'a_level', '', '1'],
+  'level_change_leaves_old_topics_out: tagged Geometry at GCSE, then set to A level, the point''s Q1 carries no topic, though the tag is kept');
+select is((select count(*)::int from jsonb_array_elements(pg_temp.r('lv_prog') -> 'points') p, jsonb_array_elements(p -> 'questions') q,
+             jsonb_array_elements(q -> 'topic_ids') x, public.topics t
+           where t.id = (x #>> '{}')::uuid and (t.subject_id::text <> p ->> 'subject_id' or t.level::text <> p ->> 'level')),
+  0, 'level_change_leaves_old_topics_out: no point carries a topic of another subject or level');
+select is(array[pg_temp.extras('stuA', pg_temp.k('h:2')) -> 'questions' = pg_temp.pt(pg_temp.r('lv_prog'), pg_temp.k('h:2')) -> 'questions',
+    (select string_agg(t ->> 'name' || ':' || (t ->> 'level'), ',') from jsonb_array_elements(pg_temp.extras('stuA', pg_temp.k('h:2')) -> 'topics') t)
+      = 'Calculus:a_level'],
+  array[true, true], 'level_change_leaves_old_topics_out: the result page''s extras agree: the same questions, and only the A level topics');
+insert into res values ('lv_back', pg_temp.as('admin', format('select public.exam_level_series_set(%L::uuid, %L, null::uuid)',
+  pg_temp.exam_of(pg_temp.k('h:2')), 'gcse')));
+select is(array[pg_temp.code(pg_temp.r('lv_back')),
+    pg_temp.tags(pg_temp.pt(pg_temp.prog('stuA', 'stuA'), pg_temp.k('h:2')), '1', pg_temp.exam_of(pg_temp.k('h:2')))],
+  array['ok', 'Geometry'], 'level_change_leaves_old_topics_out: set back to GCSE, the kept tag is read again');
+-- The fixtures as they were for what follows.
+delete from public.question_topics where question_id = pg_temp.q(pg_temp.exam_of(pg_temp.k('h:2')), '1');
 
 -- ---------------------------------------------------------------------------------------------
 -- no_marker_or_note_anywhere, answers_carry_no_other_candidate.

@@ -74,7 +74,7 @@ create function pg_temp.notices(p_series text) returns bigint language sql as $$
   select count(*) from public.script_notices n where n.kind = 'report_ready' and n.series_id = pg_temp.k(p_series) $$;
 create function pg_temp.audits() returns text language sql as $$
   select coalesce(string_agg(a.reason, '|' order by a.id), 'none') from public.audit_log a
-  where a.action = 'series_parents_told' and a.target_type = 'series' and a.target_id = pg_temp.k('S') $$;
+  where a.action = 'series_parents_told' and a.target_type = 'exam_series' and a.target_id = pg_temp.k('S') $$;
 
 -- ---------------------------------------------------------------------------------------------
 -- The fixtures.
