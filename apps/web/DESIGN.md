@@ -1,6 +1,6 @@
 ---
 name: Stem Examspace
-description: A bright, calm, trustworthy mock-exam centre that shows its real timetable, real marking and the analysis that comes back.
+description: A bright, calm, trustworthy mock-exam centre that shows its real timetable, real marking and the analysis that comes back, with a quiet navy-barred frame for the staff and family who work inside it.
 colors:
   primary: "#1f64ae"
   primary-hover: "#17508d"
@@ -15,6 +15,13 @@ colors:
   border-dashed: "#c9cfda"
   switch-off: "#c9d0dc"
   bar-track: "#edf0f5"
+  shell-ground: "#f4f6fb"
+  shell-hover: "#f1f4f9"
+  shell-row-hover: "#f7f9fc"
+  shell-row-line: "#eef1f5"
+  shell-slate-ink: "#465069"
+  shell-note-line: "#f3d9b8"
+  shell-selection: "#cfe0f5"
   green: "#1e8f62"
   green-tint: "#e3f4ec"
   green-deep: "#13623f"
@@ -228,6 +235,48 @@ typography:
     fontSize: "10.5px"
     fontWeight: 600
     lineHeight: 1.35
+  shell-title:
+    fontFamily: "Plus Jakarta Sans, Segoe UI, system-ui, sans-serif"
+    fontSize: "24px"
+    fontWeight: 700
+    lineHeight: 1.25
+    letterSpacing: "-0.01em"
+  shell-title-sm:
+    fontFamily: "Plus Jakarta Sans, Segoe UI, system-ui, sans-serif"
+    fontSize: "22px"
+    fontWeight: 700
+    lineHeight: 1.25
+    letterSpacing: "-0.01em"
+  shell-card-title:
+    fontFamily: "Plus Jakarta Sans, Segoe UI, system-ui, sans-serif"
+    fontSize: "15px"
+    fontWeight: 700
+    lineHeight: 1.4
+  shell-item:
+    fontFamily: "Plus Jakarta Sans, Segoe UI, system-ui, sans-serif"
+    fontSize: "14px"
+    fontWeight: 500
+    lineHeight: 1.4
+  shell-bar:
+    fontFamily: "Plus Jakarta Sans, Segoe UI, system-ui, sans-serif"
+    fontSize: "13.5px"
+    fontWeight: 400
+    lineHeight: 1.25
+  shell-label:
+    fontFamily: "Plus Jakarta Sans, Segoe UI, system-ui, sans-serif"
+    fontSize: "12px"
+    fontWeight: 600
+    lineHeight: 1.4
+  shell-meta:
+    fontFamily: "Plus Jakarta Sans, Segoe UI, system-ui, sans-serif"
+    fontSize: "12.5px"
+    fontWeight: 600
+    lineHeight: 1.4
+  shell-stat:
+    fontFamily: "Plus Jakarta Sans, Segoe UI, system-ui, sans-serif"
+    fontSize: "26px"
+    fontWeight: 700
+    lineHeight: 1.25
 rounded:
   hairline: "2px"
   highlight: "3px"
@@ -256,6 +305,12 @@ spacing:
   card-pad-lg: "28px"
   grid-gap: "20px"
   tile-gap: "12px"
+  shell-bar-height: "56px"
+  shell-drawer-width: "264px"
+  shell-drawer-modal-width: "min(300px, 86vw)"
+  shell-content-pad: "16px"
+  shell-content-pad-md: "24px"
+  shell-content-pad-lg: "32px"
 components:
   button-primary:
     backgroundColor: "{colors.primary}"
@@ -412,6 +467,89 @@ components:
     padding: "10px 14px"
   nav-link-hover:
     backgroundColor: "{colors.bg-soft}"
+  shell-page:
+    backgroundColor: "{colors.shell-ground}"
+    textColor: "{colors.text}"
+  shell-app-bar:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.white}"
+    typography: "{typography.shell-bar}"
+    height: "{spacing.shell-bar-height}"
+    padding: "0 16px"
+  shell-signout:
+    backgroundColor: "transparent"
+    textColor: "{colors.white}"
+    typography: "{typography.shell-bar}"
+    rounded: "{rounded.pill}"
+    padding: "0 14px"
+    height: "36px"
+  shell-drawer:
+    backgroundColor: "{colors.white}"
+    textColor: "{colors.text}"
+    width: "{spacing.shell-drawer-width}"
+  shell-menu-item:
+    textColor: "{colors.text}"
+    typography: "{typography.shell-item}"
+    rounded: "{rounded.pill}"
+    padding: "0 12px"
+    height: "36px"
+  shell-menu-item-hover:
+    backgroundColor: "{colors.shell-hover}"
+    textColor: "{colors.ink}"
+  shell-menu-item-active:
+    backgroundColor: "{colors.primary-tint}"
+    textColor: "{colors.primary-hover}"
+  shell-avatar:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.white}"
+    rounded: "{rounded.circle}"
+    size: "36px"
+  shell-card:
+    backgroundColor: "{colors.white}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.tile}"
+    padding: "20px"
+  shell-stat:
+    backgroundColor: "{colors.white}"
+    textColor: "{colors.ink}"
+    typography: "{typography.shell-stat}"
+    rounded: "{rounded.tile}"
+    padding: "16px"
+  shell-badge-blue:
+    backgroundColor: "{colors.primary-tint}"
+    textColor: "{colors.primary-hover}"
+    typography: "{typography.shell-meta}"
+    rounded: "{rounded.pill}"
+    padding: "2px 10px"
+  shell-badge-green:
+    backgroundColor: "{colors.green-tint}"
+    textColor: "{colors.green-deep}"
+    typography: "{typography.shell-meta}"
+    rounded: "{rounded.pill}"
+    padding: "2px 10px"
+  shell-badge-amber:
+    backgroundColor: "{colors.orange-tint}"
+    textColor: "{colors.orange-deep}"
+    typography: "{typography.shell-meta}"
+    rounded: "{rounded.pill}"
+    padding: "2px 10px"
+  shell-badge-red:
+    backgroundColor: "{colors.red-tint}"
+    textColor: "{colors.red-deep}"
+    typography: "{typography.shell-meta}"
+    rounded: "{rounded.pill}"
+    padding: "2px 10px"
+  shell-badge-slate:
+    backgroundColor: "{colors.shell-row-line}"
+    textColor: "{colors.shell-slate-ink}"
+    typography: "{typography.shell-meta}"
+    rounded: "{rounded.pill}"
+    padding: "2px 10px"
+  shell-preview-note:
+    backgroundColor: "{colors.orange-tint}"
+    textColor: "{colors.orange-ink}"
+    typography: "{typography.shell-bar}"
+    padding: "10px 16px"
 ---
 
 # Design System: Stem Examspace
@@ -424,7 +562,7 @@ A bright, clean education site in the category-standard manner of Save My Exams,
 
 Proof is shown, not claimed: a working student analysis dashboard, the live timetable with seats and prices, an interactive marking screen on a pictured tablet, the result as it arrives on a pictured phone, and a pictured index card. The pictured objects (script, tablet and docked pen, phone, store badges, index card) keep their own realistic materials, kept apart from the interface palette under the `artefact-` prefix; the phone screen even uses the phone's own system font, because it pictures a phone. Every example is labelled as example data.
 
-This system currently covers the public home page (`src/app/page.tsx`, `src/components/home/`), scoped under the `.home` class. The older staff and account pages are not on this system yet; do not read their styles as part of it, and do not restyle them from this file without a decision to do so. A premium navy-and-serif system was tried and retired; nothing from it is part of this file.
+This system covers two surfaces. The public home page (`src/app/page.tsx`, `src/components/home/`) is scoped under the `.home` class. The signed-in staff and family frame (`src/components/AppShell.tsx` and its shared Card, Stat, Badge and Table, scoped under the `.app-shell` class) is the second: a Google-console style frame of a logo-navy top bar, a white grouped navigation drawer on a pale blue-grey ground, and white hairline cards, whose menu is grouped by the exam's own journey (Before the exam, Exam day, Marking, Results, Centre) and marked with the emblem hues. It reuses the same colours, face and pill language and drops the home page's illustration, ring and artefacts; it is a product frame, dense and plain, with nothing decorative between a person and the task. The pages inside the frame (their forms and tables) are not yet restyled one by one; the frame remaps Tailwind's blue and slate scales onto the logo palette so they inherit it. The public timetable (`/exams`), the booking page and the family bookings and results pages are not in the staff frame: they use the home page's own header, footer and paper cards (`src/components/bookings/Frame.tsx`, scoped under `.home` plus `.brand-frame`, which carries the same blue and slate remap). A premium navy-and-serif system was tried and retired; nothing from it is part of this file.
 
 **Key Characteristics:**
 - White and soft-grey bands, faint blue wash behind the hero only.
@@ -435,6 +573,7 @@ This system currently covers the public home page (`src/app/page.tsx`, `src/comp
 - In every chart: marks are solid blue, the cohort is a dotted slate line, the forecast is dashed orange.
 - Hand-drawn blue ring on one heading word; navy line drawings with people.
 - Realistic pictured artefacts: tablet with docked pen, flagship phone, red examiner pen and Kalam handwriting.
+- Staff frame: 56px navy bar, 264px white drawer from 1024px (a modal slide-in below), pale blue-grey page ground, 12px-cornered hairline cards, menu grouped by the exam's journey with emblem-coloured dots, product type scale 12 to 26px.
 
 ## Colors
 
@@ -457,6 +596,17 @@ A white, airy palette with one blue doing all the clicking, navy doing all the t
 - **White** (white) for cards, dashboard and header; **Soft Grey** (bg-soft) for alternate bands, segment track, KPI tiles, topic-bar tracks and nav hover.
 - **Hairline** (border) for every card, chip and chart gridline; **Dashed Line** (border-dashed) for the empty-timetable box; **Switch Off** (switch-off) and **Bar Track** (bar-track) for controls.
 
+### Staff frame (signed-in shell only)
+- **Navy Bar** (ink, the home page's navy): the 56px top bar, with the exact logo on a white rounded plate, white text at 85% and a white-outline Sign out pill.
+- **Page Ground** (shell-ground): the pale blue-grey behind every staff and family page; cards, the drawer and tables sit on it in white.
+- **Drawer White** (white with a Hairline right edge): the pinned and modal drawer.
+- **Blue Mist active pill** (primary-tint fill, primary-hover text, primary icon): the current menu item. Resting items are slate text (text) with muted icons (muted); **Drawer Hover** (shell-hover) with navy text on hover. Table rows hover on shell-row-hover and divide on shell-row-line.
+- **Journey dots** (8px circles beside 12px/600 muted group labels): Before the exam green, Exam day orange, Marking teal, Results blue (primary), Centre slate (muted). They label groups only; they are not status.
+- **Initials avatar** (primary fill, white 700 initials): the signed-in user in the bar (32px, with a 25% white ring) and the drawer foot (36px).
+- **Preview banner** (orange-tint, hairline shell-note-line, orange-ink text): the one note that a page shows sample data.
+- **Badge tones**: blue (primary-tint on primary-hover), green, amber (orange-tint on orange-deep), red, and slate (shell-row-line on shell-slate-ink); always tint with deep foreground.
+- **Selection** (shell-selection fill, navy text): text selection inside the frame.
+
 ### Artefact-local (pictured objects only)
 Examiner pen red, student pen blue, printed paper inks, script rules, marking-panel lines, tablet screen grey, ID-photo grey and silhouette, the active-answer highlight yellow; the near-black device glass, bezel and home indicator, the tablet's aluminium edge and camera, the phone's titanium band, side buttons and camera island; the white docked pen's body, band, edge, cone and nib. The coming-soon store badges take the device black because they picture store badges. None of these appear on interface chrome.
 
@@ -469,12 +619,18 @@ Examiner pen red, student pen blue, printed paper inks, script rules, marking-pa
 
 **The Pen Stays On Paper Rule.** Examiner red (artefact-pen-red) appears only on pictured scripts and drawings, never on interface chrome; status red is red-deep on red-tint.
 
+**The Journey Dot Rule.** In the staff frame the emblem hues name when the work happens (Before the exam green, Exam day orange, Marking teal, Results blue, Centre slate), as an 8px dot beside a group label and nowhere else. The current item stays Blue Mist whichever group it is in.
+
+**The Scale Remap Rule.** Inside `.app-shell`, Tailwind's blue-50 to 900 and slate-50 to 900 are redefined onto the logo palette (blue-700 is Logo Blue, blue-800 Pressed Blue, blue-100 Blue Mist, blue-900 and slate-900 Logo Navy, slate-200 Hairline, slate-300 Dashed Line, slate-500 Muted Slate, slate-700 Slate Text). A page inside the frame that uses `blue-*` or `slate-*` is therefore on palette; one that uses another default scale (green, amber, red and so on) is not remapped and should use the Badge tones or the emblem tints instead.
+
 ## Typography
 
 **Display Font:** Plus Jakarta Sans (with Segoe UI, system-ui, sans-serif)
 **Body Font:** Plus Jakarta Sans
 **Handwriting (pictured script only):** Kalam (with Segoe Print, cursive)
 **Phone screen (pictured phone only):** the phone's system stack, -apple-system, BlinkMacSystemFont, SF Pro Text, Helvetica Neue, Segoe UI, system-ui
+
+**Site-wide:** the body font is Plus Jakarta Sans everywhere (the `--font-jakarta` variable is set at the root), so pages outside both surfaces use it too.
 
 **Character:** One rounded, friendly geometric sans carries everything; hierarchy comes from weight (800 against 400/600) and navy against slate, not from a second family.
 
@@ -492,14 +648,26 @@ Examiner pen red, student pen blue, printed paper inks, script rules, marking-pa
 - **Chart value** (700, 12px) and **chart axis** (400, 11px): SVG labels inside the analysis chart only, in navy and muted slate.
 - **Artefact sizes** (pictured objects only): script question 14.5px, meta 12.5px, card fine 11.5px, card brand 12px uppercase 0.14em, card index 21px, Kalam answer 20px, Kalam margin mark 24px bold; store badge 19px/700 with a 12px/500 "Coming soon to" line; phone large title 30px/700, status bar 15px/600, nav 16px, body 14px, footnote 13px, tab labels 10.5px/600, all in the phone's system stack.
 
+### Staff frame scale
+A product scale, smaller and one weight lighter than the home page (700, not 800), tabular wherever a figure appears:
+- **Page title** (700, 24px, 22px on phones, -0.01em): the one `h1` of each page, navy.
+- **Card head** (700, 15px): a Card's title, navy.
+- **Menu item** (500, 14px; 600 when current). **Area name** in the bar (600, 15px). **Bar text** (400 to 600, 13 to 13.5px): name and role, Sign out, the no-user line.
+- **Group label** (600, 12px, muted, sentence case) and **meta** (600, 12.5px): table heads, badges, the role line under the name.
+- **Table body** (14px) and **stat label** (500, 13px muted) over the **stat figure** (700, 26px, tabular, navy).
+
 ### Named Rules
 **The One Voice Rule.** Plus Jakarta Sans is the only interface face. Kalam is handwriting pictured on a script, and the phone system stack is the type of a pictured phone screen; neither ever sets an interface label, heading or button.
 
 **The Numbers Line Up Rule.** Prices, marks, scores, percentages, KPIs, counts, chart labels and index numbers use tabular numerals.
 
+**The Sentence Case Rule.** Labels inside pages read as written. The frame neutralises `uppercase` and tracking on any label inside `main`, so no staff page shows tracked capitals.
+
 ## Layout
 
 Centered container of 1180px (header 1280px) with a fluid gutter. Sections breathe at clamp(64px, 8vw, 104px) and alternate white and soft grey. The hero is a 1.3 : 0.8 split (copy left, three role cards right). The analysis dashboard sits full container width under a centered heading: subject tabs and a muted "Example student" line on top, four KPI tiles in a row (two by two under 760px), then a 1.35 : 1 split of progress chart and topic breakdown (stacked at 1024px). Marking, results-on-the-phone and index-card sections are asymmetric two-column splits that stack at 1024px. Papers sit in a three-column grid (two at 1024px, one at 760px); the audience cards sit three across (one column at 900px); the three steps sit side by side with drawings overhanging their tops, becoming horizontal drawing-plus-text rows at 1024px and stacked at 560px. Under 860px the header nav hides and a horizontally scrolling pill section menu appears below the header. Sticky header 72px (64px on phones); sections carry scroll-margin to clear it. Card grids use a 20px gap; tile rows inside the dashboard use 12px.
+
+**Staff frame.** A sticky 56px navy bar over a flex row: the drawer, then the content column. From 1024px the drawer is pinned, 264px wide, sticky under the bar and scrolling on its own, with a hairline right edge. Below 1024px it is hidden and the bar's 44px menu button opens it as a modal sheet sliding in from the left (min(300px, 86vw), dimmed navy backdrop, closed by backdrop click, its Close button or any page change); it then carries the area name on top and the signed-in account at its foot. The bar holds, left to right: menu button (below 1024px), the exact logo on a white plate, the area name (from 640px), then at the right the avatar, name and role (from 768px) and Sign out, which is present at every width. Content pads 16px, 24px from 640px and 32px from 1024px, with 24px under the page title and 40px at the foot. The menu is an unlabelled first group (Dashboard or Home) and then journey groups, 12px apart, with 2px between items. A preview banner, when present, spans the content column above the page. Pages must not scroll sideways at 390, 820 or 1440px; a Table scrolls inside its own box.
 
 ## Elevation & Depth
 
@@ -511,12 +679,18 @@ Mostly flat with one soft lift. Cards and the dashboard rest on a two-layer navy
 - **Tablet** (`box-shadow: 0 0 0 2px #3b3e46, 0 0 0 3.5px #1c1e23, 0 36px 60px -28px rgb(16 34 79 / 0.6)`), **Phone** (three titanium rings, then `0 50px 80px -32px rgb(16 34 79 / 0.55), 0 12px 24px -12px rgb(16 34 79 / 0.3)`), **Docked pen** (`filter: drop-shadow(0 3px 3px rgb(16 34 79 / 0.25))`) and **Index card** (`box-shadow: 0 24px 40px -18px rgb(16 34 79 / 0.35)`): pictured objects only.
 - **Script sheet** (`0 1px 4px rgb(0 0 0 / 0.1)`) and **App card** (`0 1px 2px rgb(16 34 79 / 0.06)`): paper on the tablet screen, cards on the phone screen.
 
+### Staff frame depth
+Flatter than the home page. The frame separates itself with hairlines and tone (white on the pale ground); shadow is reserved for the bar, the cards and the open sheet.
+- **Bar** (`box-shadow: 0 1px 0 rgb(255 255 255 / 0.06), 0 2px 8px -2px rgb(4 12 33 / 0.4)`): a faint highlight line and a short shadow under the navy bar.
+- **Frame card** (`box-shadow: 0 1px 2px rgb(16 34 79 / 0.04), 0 2px 10px -4px rgb(16 34 79 / 0.08)`) and **stat** (`0 1px 2px rgb(16 34 79 / 0.04)`): a quieter form of the Card shadow.
+- **Modal drawer** (`box-shadow: 0 8px 40px rgb(4 12 33 / 0.35)` over a `#0b1736` backdrop at 45%): the open phone sheet only.
+
 ### Named Rules
 **The Soft Lift Rule.** Interface depth is one ambient, blurred, navy-tinted shadow; hard or offset drop shadows do not belong here. Zero-blur spreads are allowed only as edges (device metal, the ghost button ring, the highlight's side extension), never as depth.
 
 ## Shapes
 
-Everything interactive is a full pill (999px): buttons, chips, subject tabs, segments, marking tabs, nav links, section-menu links, status pills, switch track, and the topic and progress bars. Containers are gently rounded: 22px for the analysis dashboard, 18px for content cards and panels, 16px for role, FAQ and dashboard cards, 14px for KPI tiles and the index card, 12px for icon tiles, the focus box, notes and store badges, 8px for mark rows and the focus ring. Circles (50%) for step numbers, tick dots, FAQ plus icons, badge dots and chart points. Edges are 1px hairlines; the only dashed edge is the empty-timetable box. The pictured devices keep true proportions: the tablet at 30px (22px on phones), the phone with elliptical corners (16% / 7.8% body, 13% / 6.2% screen) and a pill camera island. The ringed heading word and the step drawings are freehand strokes (pathLength-normalised so they can draw in).
+Everything interactive is a full pill (999px): buttons, chips, subject tabs, segments, marking tabs, nav links, section-menu links, status pills, switch track, and the topic and progress bars. Containers are gently rounded: 22px for the analysis dashboard, 18px for content cards and panels, 16px for role, FAQ and dashboard cards, 14px for KPI tiles and the index card, 12px for icon tiles, the focus box, notes and store badges, 8px for mark rows and the focus ring. Circles (50%) for step numbers, tick dots, FAQ plus icons, badge dots and chart points. Edges are 1px hairlines; the only dashed edge is the empty-timetable box. The pictured devices keep true proportions: the tablet at 30px (22px on phones), the phone with elliptical corners (16% / 7.8% body, 13% / 6.2% screen) and a pill camera island. In the staff frame, menu items, Sign out, badges, the menu button and the avatar are pills or circles as everywhere; frame cards and stats are 12px-cornered with a hairline, and the logo plate is 8px. The ringed heading word and the step drawings are freehand strokes (pathLength-normalised so they can draw in).
 
 ## Components
 
@@ -569,6 +743,29 @@ A pictured current flagship phone at true proportions (71.6 by 146.6): titanium 
 ### FAQ
 Stacked 16px hairline cards; 18px/700 navy summary, circular Blue Mist plus that rotates to a minus when open.
 
+### Staff and family frame (second surface)
+Plain, dense, product-grade. Built once in `AppShell.tsx` and shared by every staff and family page.
+
+**Top bar.** 56px logo navy, sticky, 8px side padding on phones and 16px from 640px. Menu button (44px circle, white, hover white at 10%, below 1024px), the logo on a white 8px plate, a hairline-divided area name, then the account cluster and Sign out. Sign out is a white-outline pill (36px, 44px on coarse pointers), the one visible Sign out on a page.
+
+**Navigation drawer.** White, 264px pinned from 1024px, a modal sheet below. Its menu is a role's list of groups: an unlabelled first group, then groups by the exam's journey, each a 12px/600 muted label led by its journey dot above icon-led items. An item is a full pill, 36px high (44px on coarse pointers), 14px text, a 20px outline icon (24 grid, 1.75 stroke, from `ShellIcons.tsx`), muted at rest and Logo Blue when current. The current item takes the Blue Mist pill with Pressed Blue 600 text and carries `aria-current="page"`; the match is the longest item the path sits under. Hover tints to Drawer Hover over 150ms. Labels truncate, never wrap. A lead marker's menu gains Review under Marking.
+
+**Phone menu.** The same menu in a modal dialog with a 220ms slide-in from the left (cubic-bezier(0.16, 1, 0.3, 1)), switched off under reduced motion; its dimmed backdrop and any page change close it.
+
+**Page header.** The navy 24px/700 title, then content; the role's name sits in the bar, not above the title.
+
+**Card.** A `section` named by its title: white, 12px corners, 1px hairline, 20px padding, the frame card shadow, a 15px/700 navy head with 12px beneath.
+
+**Stat.** A white 12px hairline tile, 16px padding: a 13px/500 muted label over a 26px/700 navy tabular figure.
+
+**Badge.** A pill, 12.5px/600, 2px 10px, in blue, green, amber, red or slate tint-and-deep tones; it states a status in words.
+
+**Table.** Inside its own horizontally scrolling box: 14px text, a hairline under the 12.5px/600 muted head, rows divided by shell-row-line and tinted on hover, tabular numerals in every cell.
+
+**Preview banner.** A full-width orange-tint note with a shell-note-line hairline and orange-ink 13.5px text, shown only on pages not yet connected to live records.
+
+**Focus.** A 2px Logo Blue outline at 2px offset on the page and drawer; white on the navy bar. Touch targets are 44px on coarse pointers.
+
 ## Do's and Don'ts
 
 ### Do:
@@ -580,6 +777,11 @@ Stacked 16px hairline cards; 18px/700 navy summary, circular Blue Mist plus that
 - **Do** ring at most one word per section heading with the blue hand-drawn ring.
 - **Do** keep pictured objects in their artefact colours, Kalam handwriting and phone system type, and label every example as example data.
 - **Do** honour reduced motion: drawings appear fully drawn and transitions switch off.
+- **Do** build staff and family pages inside `AppShell`: navy 56px bar, white drawer, pale ground (#f4f6fb), white 12px hairline cards, 24px navy title.
+- **Do** group a role's menu by the exam's journey, with the emblem dot beside each group label, and mark the current item with the Blue Mist pill.
+- **Do** keep every menu item 36px (44px on coarse pointers), and Sign out visible in the bar at every width.
+- **Do** use `blue-*` and `slate-*` inside the frame (they are remapped onto the logo palette), and Badge tones or emblem tints for green, amber and red.
+- **Do** write labels in sentence case and set figures in tabular numerals.
 
 ### Don't:
 - **Don't** use Kalam, the phone system stack, examiner red or any artefact colour on interface chrome.
@@ -588,4 +790,6 @@ Stacked 16px hairline cards; 18px/700 navy summary, circular Blue Mist plus that
 - **Don't** use hard or offset drop shadows for depth, or heavier shadows on hover.
 - **Don't** show store logos before the app is live, or brand marks on the pictured devices.
 - **Don't** show invented ratings, reviews, statistics, testimonials or press logos, and never copy the reference site's name, logo, images or copy.
-- **Don't** apply this file to the staff and account pages until they are moved onto it deliberately.
+- **Don't** put the home page's illustration, hand-drawn rings, pictured artefacts or 800-weight display type into the staff frame; the frame is plain and product-scaled.
+- **Don't** use the journey dots as status or on controls, and don't use the Blue Mist pill for anything but the current page.
+- **Don't** make a page inside the frame scroll sideways; a Table scrolls in its own box.
