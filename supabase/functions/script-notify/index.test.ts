@@ -557,8 +557,9 @@ Deno.test("results_published_email_carries_no_marks", async () => {
     assertEquals(mail.subject, "Results are ready: GCSE Maths Paper 1");
     assert(mail.html.includes("Results for GCSE Maths Paper 1 are ready. Sign in to see them."), mail.html);
     assert(mail.html.includes(`href="${link}"`), mail.html);
-    // Apart from the exam's title and the link, the text carries no number at all, so none from the result.
-    const rest = mail.html.replaceAll("GCSE Maths Paper 1", "").replaceAll(link, "");
+    // Apart from the exam's title and the link, the text carries no number at all, so none from the result. (The text the
+    // reader sees: the branded layout's tags carry sizes and colours. email.test.ts no_new_data checks the tags too.)
+    const rest = mail.html.replace(/<[^>]*>/g, " ").replaceAll("GCSE Maths Paper 1", "").replaceAll(link, "");
     assert(!/\d/.test(rest), rest);
     for (const w of ["Zanzibar", "S-ABC", "grade", "rank"]) assert(!mail.html.includes(w) && !mail.subject.includes(w), w);
   } finally {
@@ -626,8 +627,9 @@ Deno.test("remark_done_email_carries_no_marks", async () => {
     assertEquals(mail.subject, "Re-mark finished: GCSE Maths Paper 1");
     assert(mail.html.includes("The re-mark of GCSE Maths Paper 1 is finished. Sign in to see the result."), mail.html);
     assert(mail.html.includes(`href="${link}"`), mail.html);
-    // Apart from the exam's title and the link, the text carries no number at all, so none from the re-mark.
-    const rest = mail.html.replaceAll("GCSE Maths Paper 1", "").replaceAll(link, "");
+    // Apart from the exam's title and the link, the text carries no number at all, so none from the re-mark. (The text
+    // the reader sees: the branded layout's tags carry sizes and colours. email.test.ts no_new_data checks the tags too.)
+    const rest = mail.html.replace(/<[^>]*>/g, " ").replaceAll("GCSE Maths Paper 1", "").replaceAll(link, "");
     assert(!/\d/.test(rest), rest);
     for (const w of ["Zanzibar", "Remy", "Twozq", "S-ABC", "grade", "rank", "changed"]) {
       assert(!mail.html.includes(w) && !mail.subject.includes(w), w);

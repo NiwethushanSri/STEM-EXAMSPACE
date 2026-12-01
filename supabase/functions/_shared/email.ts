@@ -1,3 +1,5 @@
+import { type EmailAction, emailLayout, esc, keepTogether } from "./email-layout.ts";
+
 export type EmailTemplate = "approved" | "rejected" | "invite" | "child_confirm" | "confirm_signup" | "paper_released" | "paper_corrected"
   | "script_receipt" | "script_attention" | "script_rejected" | "script_staff_alert" | "script_marking_alert"
   | "script_marker_paused" | "results_published" | "remark_done" | "note_written" | "report_ready";
@@ -30,18 +32,6 @@ function plain(s: string | undefined): string {
   return (s ?? "").replace(/[\r\n<>]+/g, " ").trim();
 }
 
-const ESCAPES: Record<string, string> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;",
-};
-
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ESCAPES[c]);
-}
-
 /** Every emailed auth link says how long it lasts and what to do afterwards. */
 function expiryNote(extra = ""): string {
   const site = (Deno.env.get("SITE_URL") ?? "").replace(/\/+$/, "");
@@ -52,6 +42,11 @@ function expiryNote(extra = ""): string {
 export interface Mail {
   subject: string;
   html: string;
+}
+
+/** Every email's HTML is the template's message in the one branded layout (email-layout.ts). */
+function mail(subject: string, body: string, action?: EmailAction, afterAction?: string): Mail {
+  return { subject, html: emailLayout({ subject, body, action, afterAction }) };
 }
 
 /** What a staff alert says about each kind of exception (never a candidate's name). */
@@ -122,12 +117,12 @@ export function markingAlertLine(kind: string, count = 1): string {
 export function markingAlertEmail(data: Record<string, string>): Mail {
   const count = Number.parseInt(data.count ?? "1", 10);
   const number = plain(data.script_number);
-  return {
-    subject: `${SUBJECTS.script_marking_alert}: ${plain(data.exam) || "exam"}`,
-    html: `<p>${esc(markingAlertLine(data.kind ?? "", count))}</p><ul><li>Exam: ${esc(plain(data.exam) || "unknown")}</li>${
+  return mail(
+    `${SUBJECTS.script_marking_alert}: ${plain(data.exam) || "exam"}`,
+    `<p>${esc(markingAlertLine(data.kind ?? "", count))}</p><ul><li>Exam: ${esc(plain(data.exam) || "unknown")}</li>${
       count > 1 ? "" : `<li>Script: ${number ? esc(number) : "unknown"}</li>`
     }</ul><p>Sign in to Stem Examspace to see the marking alerts.</p>`,
-  };
+  );
 }
 
 /** The one sentence of a paused marker's email (3B migration 006: three seeded scripts outside tolerance in a row). */
@@ -138,10 +133,10 @@ export const MARKER_PAUSED_LINE =
  * candidate name, no script. */
 export function markerPausedEmail(data: Record<string, string>): Mail {
   const exam = plain(data.exam);
-  return {
-    subject: `${SUBJECTS.script_marker_paused}: ${exam || "exam"}`,
-    html: `<p>${esc(MARKER_PAUSED_LINE)}</p><ul><li>Exam: ${esc(exam || "unknown")}</li></ul><p>Sign in to Stem Examspace to review their scripts.</p>`,
-  };
+  return mail(
+    `${SUBJECTS.script_marker_paused}: ${exam || "exam"}`,
+    `<p>${esc(MARKER_PAUSED_LINE)}</p><ul><li>Exam: ${esc(exam || "unknown")}</li></ul><p>Sign in to Stem Examspace to review their scripts.</p>`,
+  );
 }
 
 /** 4A: an exam's results are published (the first time only), to the student and the parents linked to them. The
@@ -150,12 +145,11 @@ export function resultsPublishedEmail(data: Record<string, string>): Mail {
   const exam = plain(data.exam_title) || "your exam";
   const site = (Deno.env.get("SITE_URL") ?? "").replace(/\/+$/, "");
   const link = site ? `${site}/account/results` : "";
-  return {
-    subject: `${SUBJECTS.results_published}: ${exam}`,
-    html: `<p>Results for ${esc(exam)} are ready. Sign in to see them.</p>${
-      link ? `<p><a href="${esc(link)}">${esc(link)}</a></p>` : ""
-    }`,
-  };
+  return mail(
+    `${SUBJECTS.results_published}: ${exam}`,
+    `<p>Results for ${esc(exam)} are ready. Sign in to see them.</p>`,
+    link ? { href: link, label: "See the results" } : undefined,
+  );
 }
 
 /** 4A: a re-mark is finished and its result published, to the student and the parents linked to them. The exam's title
@@ -164,12 +158,11 @@ export function remarkDoneEmail(data: Record<string, string>): Mail {
   const exam = plain(data.exam_title) || "your exam";
   const site = (Deno.env.get("SITE_URL") ?? "").replace(/\/+$/, "");
   const link = site ? `${site}/account/results` : "";
-  return {
-    subject: `${SUBJECTS.remark_done}: ${exam}`,
-    html: `<p>The re-mark of ${esc(exam)} is finished. Sign in to see the result.</p>${
-      link ? `<p><a href="${esc(link)}">${esc(link)}</a></p>` : ""
-    }`,
-  };
+  return mail(
+    `${SUBJECTS.remark_done}: ${exam}`,
+    `<p>The re-mark of ${esc(exam)} is finished. Sign in to see the result.</p>`,
+    link ? { href: link, label: "See the result" } : undefined,
+  );
 }
 
 /** 4B: a teacher or tutor wrote a note about a child, to the student and the parents linked to them. The writer's name,
@@ -180,12 +173,11 @@ export function noteWrittenEmail(data: Record<string, string>): Mail {
   const role = data.author_role === "tutor" ? "tutor" : `${plain(data.subject)} teacher`.trim();
   const site = (Deno.env.get("SITE_URL") ?? "").replace(/\/+$/, "");
   const link = site ? `${site}/account/progress` : "";
-  return {
-    subject: `${SUBJECTS.note_written} from ${author}`,
-    html: `<p>You have a new note from ${esc(author)}, ${esc(role)}.</p>${
-      link ? `<p><a href="${esc(link)}">${esc(link)}</a></p>` : ""
-    }`,
-  };
+  return mail(
+    `${SUBJECTS.note_written} from ${author}`,
+    `<p>You have a new note from ${esc(author)}, ${esc(role)}.</p>`,
+    link ? { href: link, label: "Read the note" } : undefined,
+  );
 }
 
 /** 4B: a series is finished and the progress report now includes it, to the child's linked parents (never the student). The
@@ -195,48 +187,47 @@ export function reportReadyEmail(data: Record<string, string>): Mail {
   const series = plain(data.series_name) || "the latest series";
   const site = (Deno.env.get("SITE_URL") ?? "").replace(/\/+$/, "");
   const link = site ? `${site}/account/progress` : "";
-  return {
-    subject: SUBJECTS.report_ready,
-    html: `<p>${esc(child)}'s progress report now includes ${esc(series)}. Sign in to download it.</p>${
-      link ? `<p><a href="${esc(link)}">${esc(link)}</a></p>` : ""
-    }`,
-  };
+  return mail(
+    SUBJECTS.report_ready,
+    `<p>${esc(child)}'s progress report now includes ${esc(series)}. Sign in to download it.</p>`,
+    link ? { href: link, label: "Download the report" } : undefined,
+  );
 }
 
 /** "We have received your answers": to the student and linked parents when a home submission is received. */
 export function scriptReceiptEmail(data: Record<string, string>): Mail {
   const row = (label: string, v: string | undefined) => (plain(v) ? `<li>${label}: ${esc(plain(v))}</li>` : "");
-  return {
-    subject: SUBJECTS.script_receipt,
-    html: `<p>Hi ${esc(data.name ?? "there")},</p><h2>We have received your answers</h2><ul>${
+  return mail(
+    SUBJECTS.script_receipt,
+    `<p>Hi ${esc(data.name ?? "there")},</p><h2>We have received your answers</h2><ul>${
       row("Exam", data.exam)
     }${row("Script number", data.script_number)}${row("Submission", data.seq)}${row("Received", data.time)}${
       row("Pages", data.page_count)
     }${
       row("Page list", data.pages)
     }</ul><p>Keep this email as your receipt. If anything is missing, sign in to Stem Examspace to see what to do.</p>`,
-  };
+  );
 }
 
 /** Some pages need retaking or placing. */
 export function scriptAttentionEmail(data: Record<string, string>): Mail {
   const exam = esc(plain(data.exam) || "your exam");
   const number = plain(data.script_number);
-  return {
-    subject: SUBJECTS.script_attention,
-    html: `<p>Hi ${esc(data.name ?? "there")},</p><p>We checked the pages you handed in for ${exam}${
-      number ? ` (script ${esc(number)})` : ""
+  return mail(
+    SUBJECTS.script_attention,
+    `<p>Hi ${esc(data.name ?? "there")},</p><p>We checked the pages you handed in for ${exam}${
+      number ? ` (script ${keepTogether(esc(number))})` : ""
     } and some need your attention, for example a page to retake or to put in place. Sign in to Stem Examspace and open your booking to see which.</p>`,
-  };
+  );
 }
 
 /** The submission was not accepted. */
 export function scriptRejectedEmail(data: Record<string, string>): Mail {
   const exam = esc(plain(data.exam) || "your exam");
-  return {
-    subject: SUBJECTS.script_rejected,
-    html: `<p>Hi ${esc(data.name ?? "there")},</p><p>The pages you handed in for ${exam} could not be accepted. Sign in to Stem Examspace to see why, or contact us if you think this is a mistake.</p>`,
-  };
+  return mail(
+    SUBJECTS.script_rejected,
+    `<p>Hi ${esc(data.name ?? "there")},</p><p>The pages you handed in for ${exam} could not be accepted. Sign in to Stem Examspace to see why, or contact us if you think this is a mistake.</p>`,
+  );
 }
 
 /** To owner and admin accounts. Exam, kind and script number only: no candidate name. */
@@ -245,17 +236,20 @@ export function scriptStaffAlertEmail(data: Record<string, string>): Mail {
   const count = Number.parseInt(data.count ?? "1", 10);
   // One email may be about many pages or scripts: a script number is only named when it is about one.
   const number = count > 1 ? "" : plain(data.script_number);
-  return {
-    subject: `${SUBJECTS.script_staff_alert}: ${plain(data.exam) || "exam"}`,
-    html: `<p>${esc(staffAlertLine(data.kind ?? "", count))}</p><ul><li>Exam: ${esc(plain(data.exam) || "unknown")}</li><li>Kind: ${kind}</li>${
+  return mail(
+    `${SUBJECTS.script_staff_alert}: ${plain(data.exam) || "exam"}`,
+    `<p>${esc(staffAlertLine(data.kind ?? "", count))}</p><ul><li>Exam: ${esc(plain(data.exam) || "unknown")}</li><li>Kind: ${kind}</li>${
       count > 1 ? "" : `<li>Script: ${number ? esc(number) : "none yet"}</li>`
     }</ul><p>Sign in to Stem Examspace and open the exceptions list.</p>`,
-  };
+  );
 }
 
 function render(template: EmailTemplate, data: Record<string, string>): { subject: string; html: string } {
   const name = esc(data.name ?? "there");
+  // The message; for the auth link templates, the link as the action and the expiry note under it.
   let html: string;
+  let action: EmailAction | undefined;
+  let afterAction = "";
   switch (template) {
     case "approved":
       html = `<p>Hi ${name},</p><p>Your registration has been approved.${
@@ -266,14 +260,14 @@ function render(template: EmailTemplate, data: Record<string, string>): { subjec
       html = `<p>Hi ${name},</p><p>We could not approve your registration. Contact us if you think this is a mistake.</p>`;
       break;
     case "invite":
-      html = `<p>Hi ${name},</p><p>You have been invited to Stem Examspace${
-        data.role ? ` as ${esc(data.role)}` : ""
-      }.</p>${data.link ? `<p><a href="${esc(data.link)}">Accept your invitation</a></p>` : ""}${expiryNote()}`;
+      html = `<p>Hi ${name},</p><p>You have been invited to Stem Examspace${data.role ? ` as ${esc(data.role)}` : ""}.</p>`;
+      if (data.link) action = { href: data.link, label: "Accept your invitation" };
+      afterAction = expiryNote();
       break;
     case "child_confirm":
-      html = `<p>Hi ${name},</p><p>${esc(data.parent_name ?? "A parent")} registered you for Stem Examspace. Use this link to confirm your email and choose your password. If you did not expect this, ignore this email.</p>${
-        data.link ? `<p><a href="${esc(data.link)}">Set up your account</a></p>` : ""
-      }${expiryNote()}`;
+      html = `<p>Hi ${name},</p><p>${esc(data.parent_name ?? "A parent")} registered you for Stem Examspace. Use this link to confirm your email and choose your password. If you did not expect this, ignore this email.</p>`;
+      if (data.link) action = { href: data.link, label: "Set up your account" };
+      afterAction = expiryNote();
       break;
     case "confirm_signup": {
       const row = (label: string, v: string | undefined) => (v ? `<li>${label}: ${esc(v)}</li>` : "");
@@ -285,7 +279,9 @@ function render(template: EmailTemplate, data: Record<string, string>): { subjec
       ].join("");
       html = `<p>Hi ${name},</p><p>Thanks for registering with Stem Examspace. Use this link to confirm your email and choose your password. If you did not register, ignore this email.</p>${
         details ? `<p>This registration was made with these details:</p><ul>${details}</ul><p>If these details are not yours or are wrong, ignore this email and contact the institution.</p>` : ""
-      }${data.link ? `<p><a href="${esc(data.link)}">Confirm your email and choose your password</a></p>` : ""}${expiryNote(", or register again")}`;
+      }`;
+      if (data.link) action = { href: data.link, label: "Confirm your email and choose your password" };
+      afterAction = expiryNote(", or register again");
       break;
     }
     case "paper_released": {
@@ -323,7 +319,7 @@ function render(template: EmailTemplate, data: Record<string, string>): { subjec
   let subject = SUBJECTS[template];
   if (exam && template === "paper_released") subject = `Your ${exam} is ready to download`;
   if (exam && template === "paper_corrected") subject = `A corrected ${exam} is available`;
-  return { subject, html };
+  return mail(subject, html, action, afterAction);
 }
 
 /** Plain-text console output is only for a local development site. */
