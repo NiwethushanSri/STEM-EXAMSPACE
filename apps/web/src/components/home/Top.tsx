@@ -71,9 +71,9 @@ export function Header({ signedIn, bookHref, onHome = true }: { signedIn: boolea
 
 const ROLES = [
   {
-    href: "/register",
+    href: "/login",
     title: "Parents",
-    sub: "Book papers and follow your child’s progress",
+    sub: "Book papers, see results and follow progress",
     tone: s.toneMaths,
     icon: <ParentIcon />,
   },
@@ -138,6 +138,13 @@ export function Hero({ next, days, bookHref }: { next: PublicExam | null | undef
               <ArrowIcon className={s.roleArrow} />
             </Link>
           ))}
+          {/* All three cards open sign-in; families without an account start here. */}
+          <p className={s.rolesNew}>
+            New family?{" "}
+            <Link href="/register" className={s.textLink}>
+              Register your child <ArrowIcon />
+            </Link>
+          </p>
         </nav>
       </div>
     </section>
