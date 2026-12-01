@@ -121,7 +121,7 @@ Every command to type in these notes is for PowerShell on your Windows computer.
 
 **Before you start**
 
-- **Phases 1A to 4A go first.** They are merged to main. This branch was built on 4A (commit 78a2d1e). Main has since gained the new staff menu (pull request #9) and a fix for staff tables on phones (pull request #8). Main, with both, is merged into this branch at commit c29605c. One file conflicted, the staff menu (`AppShell.tsx`). It was resolved by hand: main's menu was kept, and this part's Series, Topics and Results entries were added and checked. The website deploy at the end (step 3) carries main's changes too, if they are not live yet.
+- **Phases 1A to 4A go first.** They are merged to main. This branch was built on 4A (commit 78a2d1e). Main has since gained the new staff menu (pull request #9) and a fix for staff tables on phones (pull request #8). Main, with both, is merged into this branch at commit c29605c. One file conflicted, the staff menu (`AppShell.tsx`). It was resolved by hand: main's menu was kept, and this part's Series, Topics and Results entries were added and checked. The website deploy (step 2) carries main's changes too, if they are not live yet.
 - **Nothing has been deployed** to the live project, the website host or the processing server.
 - **Take a backup, or confirm point-in-time recovery is on,** for the live database.
 - **Pick a time with no exam running and no marking open.**
@@ -141,7 +141,7 @@ Every command to type in these notes is for PowerShell on your Windows computer.
   Its `name` must be the live project's, not the staging one's.
 - **Gates before any deploy:** see "Owner gates" below.
 
-**The five releases.** They go out in this order: the database migrations, release by release, each followed by its checks; then the Edge Functions; then the website, once. All of it comes from the latest commit of this branch, the one that carries these notes (it contains main), or from main once this branch is merged into it. The website goes once, at the end, because the commits of releases 1 to 4 do not have main's new staff menu or the fix for staff tables on phones, so a website deployed from them would take those off the live site. The migrations and the functions come from the latest commit too: the final review's fixes changed four of the migrations in place, so each release's own commit holds an older copy.
+**The five releases.** They go out in this order: the database (all six migrations in one push, then the checks of releases 1 to 5); then the website, once; then the Edge Functions. All of it comes from the latest commit of this branch, the one that carries these notes (it contains main), or from main once this branch is merged into it. The website goes once because the commits of releases 1 to 4 do not have main's new staff menu or the fix for staff tables on phones, so a website deployed from them would take those off the live site. The migrations and the functions come from the latest commit too: the final review's fixes changed four of the migrations in place, so each release's own commit holds an older copy. The website goes before the functions because it must serve `/images/stem-examspace-logo-document.png` before any new-style email is sent.
 
 | Release | What it brings | Migrations | Edge Functions |
 |---|---|---|---|
@@ -151,71 +151,27 @@ Every command to type in these notes is for PowerShell on your Windows computer.
 | 4 | Notes from teachers and tutors | 20261129000005 | every function (`_shared/email.ts` changed) |
 | 5 | The progress report, "Tell parents", the new statement and email layout | 20261129000006 | every function again (`_shared/email.ts` changed) |
 
-You can stop after any release's migrations. The live website calls none of the new functions, so it keeps working as it is. The new pages appear only when the website goes out, at the end, and that needs all six migrations.
+You can stop after the database step. The live website calls none of the new functions, so it keeps working as it is. The new pages appear when the website goes out, and that needs all six migrations.
 
-**Step 1: the migrations, by your go-ahead only.** `npm run db:push` pushes every migration in `supabase\migrations` that the live database does not have yet. It runs `supabase db push --remote --yes` on the linked project. **It changes the live database at once, with no question asked.**
+**Step 1: the database, all six migrations in one push, by your go-ahead only.** First see what the push would do. This changes nothing:
 
-- **All together** (simpler): push all six at once, then do the checks of releases 1 to 5 in turn (see "Check afterwards").
+```powershell
+npx supabase db push --remote --dry-run
+```
 
-  ```powershell
-  npm run db:push
-  ```
+It must list exactly the six files 20261129000001 to 20261129000006, and nothing else. If it lists anything else, stop. Then push. `npm run db:push` runs `supabase db push --remote --yes` on the linked project. **It changes the live database at once, with no question asked.**
 
-- **One release at a time:** set the later migrations aside in a folder next to the repository, then bring each release's file back before its push. First, the folder:
+```powershell
+npm run db:push
+```
 
-  ```powershell
-  New-Item -ItemType Directory -Force ..\held-migrations
-  ```
+Then do the checks of releases 1 to 5 in turn (see "Check afterwards").
 
-  Then set aside 20261129000003 to 20261129000006:
+**Step 2: the website, once,** from the same latest commit (or main, once this branch is merged). Deploy it as usual. Then check that `{site}/images/stem-examspace-logo-document.png` opens in a browser.
 
-  ```powershell
-  Move-Item supabase\migrations\20261129000003_*.sql, supabase\migrations\20261129000004_*.sql, supabase\migrations\20261129000005_*.sql, supabase\migrations\20261129000006_*.sql ..\held-migrations
-  ```
+Until the functions are deployed, new staff features wait: the marked script's pictures on the staff pages, and the notes and report emails. Families' existing emails keep working, and the old `script-notify` retries the new notices rather than sending them blank. So go on to step 3 straight away.
 
-  Before each push, see what it would push. This changes nothing:
-
-  ```powershell
-  npx supabase db push --remote --dry-run
-  ```
-
-  For release 1 it must list 20261129000001 and 20261129000002 only. Then push, and do release 1's checks:
-
-  ```powershell
-  npm run db:push
-  ```
-
-  For each later release, bring its file back, look again with the dry run (it must list that one file only), then push with `npm run db:push` and do its checks. Release 2:
-
-  ```powershell
-  Move-Item ..\held-migrations\20261129000003_*.sql supabase\migrations
-  ```
-
-  Release 3:
-
-  ```powershell
-  Move-Item ..\held-migrations\20261129000004_*.sql supabase\migrations
-  ```
-
-  Release 4:
-
-  ```powershell
-  Move-Item ..\held-migrations\20261129000005_*.sql supabase\migrations
-  ```
-
-  Release 5:
-
-  ```powershell
-  Move-Item ..\held-migrations\20261129000006_*.sql supabase\migrations
-  ```
-
-  When all are back, `git status` shows no change under `supabase\migrations`. Then remove the empty folder:
-
-  ```powershell
-  Remove-Item ..\held-migrations
-  ```
-
-**Step 2: the Edge Functions, once all six migrations are in.** One command deploys every function, which covers every release. No new secret is needed.
+**Step 3: the Edge Functions, straight after the website.** One command deploys every function, which covers every release. No new secret is needed.
 
 ```powershell
 npm run fn:deploy
@@ -223,14 +179,12 @@ npm run fn:deploy
 
 It changes the live functions at once, with no question asked. Not every function sends email, but all are redeployed on purpose: one command, so nothing is missed.
 
-**Step 3: the website, once, straight after the functions,** from the same latest commit (or main, once this branch is merged). Deploy it as usual. The emails load the logo from the website (`{site}/images/stem-examspace-logo-document.png`), and only the new website serves it. So in the minutes between steps 2 and 3, an email that goes out shows a broken image where the logo should be. Pick a quiet time, and keep the gap short. Once the website is out, check that the address opens in a browser.
-
 **Release 5 also brings:**
 - the brand font files in `apps/web/public/fonts/` (Plus Jakarta Sans, six small files), with their licence (`OFL.txt`, the SIL Open Font Licence, which allows this use);
 - one new package, `@pdf-lib/fontkit` (MIT licence), in `apps/web/package.json` and the lock file. The website host installs it as usual;
 - the document logo, `apps/web/public/images/stem-examspace-logo-document.png`;
 - the restyled results statement;
-- the new email layout, `supabase/functions/_shared/email-layout.ts`. Because `_shared/email.ts` changed, every function that sends email is redeployed (with `npm run fn:deploy`, every function is). The website goes straight after (step 3 above).
+- the new email layout, `supabase/functions/_shared/email-layout.ts`. Because `_shared/email.ts` changed, every function that sends email is redeployed (with `npm run fn:deploy`, every function is). The website goes first (step 2 above), so the logo is there before any new-style email is sent.
 
 The processing server did not change in this part.
 
@@ -238,7 +192,7 @@ The processing server did not change in this part.
 
 Run the SQL below in the live project's SQL editor (the Supabase dashboard, "SQL Editor"), not in PowerShell.
 
-**After each release's migrations** (the live website is still the old one):
+**After the database step** (the live website is still the old one):
 
 - **Every release.**
   - This still shows `statement_timeout=8s` and `statement_timeout=5min`:
@@ -258,7 +212,7 @@ Run the SQL below in the live project's SQL editor (the Supabase dashboard, "SQL
   select count(*) from public.audit_log where action = 'result_script_viewed';
   ```
 
-**After the functions and the website** (steps 2 and 3):
+**After the website and the functions** (steps 2 and 3):
 
 - **Release 1.**
   - On /admin/exams, see "No level" and the count line, with the number you noted.
@@ -289,6 +243,40 @@ Then push. **This changes the staging database at once, with no question asked.*
 
 ```powershell
 npx supabase db push --remote=tamhmcceowunlwbcxaoq --yes
+```
+
+**Optional: the database one release at a time.** Not recommended: it takes about a dozen steps, and one slip cannot be undone. If you want it, do this instead of step 1. Set the later migrations aside in a folder next to the repository, and bring one release's file back before each push. **Take care: `npm run db:push` pushes every file in `supabase\migrations` that the live database lacks, at once, with no question asked, so a skipped step pushes held files too.** Run the dry run before every push. The folder, then the files set aside:
+
+```powershell
+New-Item -ItemType Directory -Force ..\held-migrations
+```
+
+```powershell
+Move-Item supabase\migrations\20261129000003_*.sql, supabase\migrations\20261129000004_*.sql, supabase\migrations\20261129000005_*.sql, supabase\migrations\20261129000006_*.sql ..\held-migrations
+```
+
+Then for each release: the dry run (for release 1 it must list 20261129000001 and 20261129000002 only; for each later release, its one file only), `npm run db:push`, and that release's checks. Before releases 2, 3, 4 and 5, bring that release's file back, with the matching one of these:
+
+```powershell
+Move-Item ..\held-migrations\20261129000003_*.sql supabase\migrations
+```
+
+```powershell
+Move-Item ..\held-migrations\20261129000004_*.sql supabase\migrations
+```
+
+```powershell
+Move-Item ..\held-migrations\20261129000005_*.sql supabase\migrations
+```
+
+```powershell
+Move-Item ..\held-migrations\20261129000006_*.sql supabase\migrations
+```
+
+When all are back, `git status` shows no change under `supabase\migrations`. Remove the empty folder, then go on to step 2:
+
+```powershell
+Remove-Item ..\held-migrations
 ```
 
 ## Owner gates
