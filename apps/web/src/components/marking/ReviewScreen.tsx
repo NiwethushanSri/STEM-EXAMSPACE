@@ -138,7 +138,7 @@ export function ReviewScreen({ data, back }: { data: OpenedReview; back: string 
           </>
         )}
       </p>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 text-slate-600">
             <tr>

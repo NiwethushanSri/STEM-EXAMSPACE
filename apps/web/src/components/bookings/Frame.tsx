@@ -1,22 +1,20 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
+import { Footer } from "@/components/home/Closing";
+import { Header } from "@/components/home/Top";
+import s from "@/components/home/home.module.css";
 
-/** Plain page frame for the public timetable and the family booking pages. */
+/** The public frame, with the home page's header and footer: the timetable, the booking pages and the family pages. */
 export function Frame({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="flex items-center justify-between bg-blue-700 px-6 py-4 text-white">
-        <Link href="/" className="text-lg font-semibold tracking-tight">Stem Examspace</Link>
-        <nav className="flex gap-5 text-sm">
-          <Link href="/exams" className="hover:underline">Exams</Link>
-          {signedIn ? (
-            <Link href="/account/bookings" className="hover:underline">My bookings</Link>
-          ) : (
-            <Link href="/login" className="hover:underline">Sign in</Link>
-          )}
-        </nav>
-      </header>
-      <main className="mx-auto max-w-5xl px-6 py-10">{children}</main>
+    <div className={`${s.home} brand-frame`}>
+      <a href="#main" className={s.skip}>
+        Skip to content
+      </a>
+      <Header signedIn={signedIn} bookHref="/exams" onHome={false} />
+      <main id="main" className={s.pageMain}>
+        <div className={s.container}>{children}</div>
+      </main>
+      <Footer />
     </div>
   );
 }
