@@ -549,7 +549,7 @@ export function AdminBookingsManager({ rows, decidable, exams, centres, capped, 
         {rows.length === 0 ? (
           <p className="text-sm text-slate-500">No bookings match these filters.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                 <tr>

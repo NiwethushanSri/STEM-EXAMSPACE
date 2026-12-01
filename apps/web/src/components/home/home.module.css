@@ -2568,3 +2568,54 @@ button.markRow:hover {
     flex-direction: column;
   }
 }
+
+/* Pages inside the public frame (the timetable, booking and family pages): a soft-grey band under the header. */
+.pageMain {
+  background: var(--bg-soft);
+  padding: clamp(32px, 5vw, 56px) 0 clamp(64px, 8vw, 104px);
+  min-height: 60vh;
+}
+
+.pageHead {
+  margin-bottom: 4px;
+}
+
+.chipsStart {
+  justify-content: flex-start;
+}
+
+.home .chip[aria-current="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+.chip[aria-current="true"] .chipCount {
+  background: rgb(255 255 255 / 0.18);
+  color: #fff;
+}
+
+.centreList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.centreSeats {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* A booking action that is not available: closed or fully booked. */
+.btnOff {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 9px 18px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-soft);
+  color: var(--muted);
+  font: 700 15px/1.2 var(--font);
+  cursor: not-allowed;
+}

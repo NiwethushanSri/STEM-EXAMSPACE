@@ -271,12 +271,19 @@ test("admin_turns_double_marking_off_only_when_one_marker_is_left", async ({ pag
   // A and B are no longer approved for the subject; the lead is the one approved marker left.
   await page.goto("/admin/marking/markers");
   for (const name of ["Marker2 Tester", "Marker Tester"]) {
-    const card = page.getByRole("region", { name, exact: true });
-    await card.getByRole("button", { name: "Remove approval" }).click();
+    // Earlier specs can leave test markers with the same names behind (markers with records cannot be deleted), so
+    // the card is the one whose approved subjects list this run's subject (every card's "Approve for a subject"
+    // chooser lists it too, so the text alone is not enough).
+    const approved = page.getByRole("listitem").filter({ hasText: seed.subject });
+    const card = page.getByRole("region", { name, exact: true }).filter({ has: approved });
+    await expect(card).toHaveCount(1);
+    await card.getByRole("listitem").filter({ hasText: seed.subject }).getByRole("button", { name: "Remove approval" }).click();
     const step = card.getByRole("group", { name: `Remove approval for ${seed.subject}` });
     await step.getByLabel("Reason (kept in the audit log)").fill("No longer marks this subject");
     await step.getByRole("button", { name: "Confirm" }).click();
-    await expect(card.getByText("Not approved to mark any subject.")).toBeVisible();
+    // No card of that name lists the subject any more, and one now says the marker has no subject.
+    await expect(card).toHaveCount(0);
+    await expect(page.getByRole("region", { name, exact: true }).filter({ hasText: "Not approved to mark any subject." }).first()).toBeVisible();
   }
 
   await page.goto(`/admin/exams/${seed.examId}`);
@@ -342,13 +349,16 @@ test("admin_sets_a_pay_rate_and_downloads_the_month", async ({ page }) => {
 
   await page.goto(`/admin/marking/payments?month=${ukMonth(new Date())}`);
   // A's first markings and second marking, B's second markings and first marking, and the lead's own; never the seed.
-  const a = page.getByRole("region", { name: "Marker Tester", exact: true });
-  const b = page.getByRole("region", { name: "Marker2 Tester", exact: true });
+  // Earlier specs can leave test markers with the same names and their own lines this month, so each card is the one
+  // with this run's exam.
+  const card = (name: string) => page.getByRole("region", { name, exact: true }).filter({ hasText: seed.title });
+  const a = card("Marker Tester");
+  const b = card("Marker2 Tester");
   for (const line of [a, b]) {
     await expect(line).toContainText("First marking");
     await expect(line).toContainText("Second marking");
   }
-  await expect(page.getByRole("region", { name: "Lead Tester", exact: true })).toContainText("First marking");
+  await expect(card("Lead Tester")).toContainText("First marking");
   await noCandidateName(page, "the payments page");
   await noSidewaysScroll(page, "the payments page");
 
