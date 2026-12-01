@@ -117,6 +117,8 @@ Rulings R1 to R44 are in the build log (`.superpowers/sdd/2026-11-29-phase4b-fam
 
 Do not deploy until you give the go-ahead.
 
+Every command to type in these notes is for PowerShell on your Windows computer. Type it in the repository root (the folder that holds `package.json` and `supabase`) of the copy you deploy from, unless it says otherwise. The SQL checks are the exception: they go in the Supabase dashboard (see "Check afterwards").
+
 **Before you start**
 
 - **Phases 1A to 4A go first.** They are merged to main. This branch was built on 4A (commit 78a2d1e). Main has since gained a small fix (staff tables on phones, pull request #8); it merges with this branch without a conflict (checked on 1 December).
@@ -124,6 +126,19 @@ Do not deploy until you give the go-ahead.
 - **Take a backup, or confirm point-in-time recovery is on,** for the live database.
 - **Pick a time with no exam running and no marking open.**
 - **Never run `supabase config push` from this repository.** Its settings point sign-in links at the local test copy.
+- **Never run `npm run db:reset`: it wipes the live database.** To rebuild the local test copy, the command is:
+
+  ```powershell
+  npx supabase db reset --local
+  ```
+
+- **Check which project your copy is linked to.** `npm run db:push`, `npm run fn:deploy` and the one-function deploy below act on that project at once, with no question asked. To see it:
+
+  ```powershell
+  Get-Content supabase\.temp\linked-project.json
+  ```
+
+  Its `name` must be the live project's, not the staging one's.
 - **Gates before any deploy:** see "Owner gates" below.
 
 **The five releases.** Each can go out on its own, in order, or all together from the final version. Going all together is simpler; the order inside is the same. Each release needs the website. The last commit of each release is given, if you deploy them one at a time.
@@ -138,8 +153,30 @@ Do not deploy until you give the go-ahead.
 
 **Steps for each release**
 
-1. **The migrations first, in order** (`npm run db:push`, by your go-ahead only). All together: 20261129000001 to 20261129000006 in one push.
-2. **Then the website and, where the table says so, the Edge Functions** (`npm run fn:deploy`, which deploys every function). No new secret is needed in any release. Which goes first:
+1. **The migrations first, in order**, by your go-ahead only. All together: 20261129000001 to 20261129000006 in one push.
+
+   ```powershell
+   npm run db:push
+   ```
+
+   **This changes the live database at once, with no question asked.** It runs `supabase db push --remote --yes` on the linked project.
+2. **Then the website and, where the table says so, the Edge Functions.** No new secret is needed in any release.
+   - **Every function** (releases 4 and 5, and an all-together deploy):
+
+     ```powershell
+     npm run fn:deploy
+     ```
+
+     Not every function sends email, but releases 4 and 5 redeploy them all on purpose: one command, so nothing is missed.
+   - **`result-pictures` alone** (release 3):
+
+     ```powershell
+     npx supabase functions deploy result-pictures --yes --import-map supabase/functions/deno.json
+     ```
+
+   Both commands change the live functions at once, with no question asked.
+
+   Which goes first:
    - **Release 3:** `result-pictures` before or with the website. The new staff result pages need it to show the script's pictures.
    - **Release 4:** either order.
    - **Release 5, and an all-together deploy: the website first, then the functions.** The emails load the logo from the website (`{site}/images/stem-examspace-logo-document.png`). Until the website serves that file, every email shows a broken image where the logo should be. Check that the address opens in a browser before you deploy the functions. In an all-together deploy, deploy the functions straight after the website: in the minutes between, staff result pages show a script without its pictures.
@@ -155,15 +192,25 @@ The processing server did not change in this part.
 
 **Check afterwards**
 
+Run the SQL below in the live project's SQL editor (the Supabase dashboard, "SQL Editor"), not in PowerShell.
+
 - **Release 1.**
-  - On /admin/exams, see "No level" and the count line. Compare the count with `select count(*) from public.exams e join public.exam_results r on r.exam_id = e.id where r.state = 'published' and e.level is null;` (this is the owner gate on `countUnlevelled`, below).
+  - On /admin/exams, see "No level" and the count line. Compare the count with this (it is the owner gate on `countUnlevelled`, below):
+
+    ```sql
+    select count(*) from public.exams e join public.exam_results r on r.exam_id = e.id where r.state = 'published' and e.level is null;
+    ```
   - Set a level and a series on a test exam. Add a test series and a topic. Tag a question on the test exam's structure page and save.
 - **Release 2.**
   - A test parent with a published result on a levelled test exam sees the "Your progress" card and its subject page.
   - Signed in as a second test parent, open the first child's progress page by its address: "This page could not be found."
 - **Release 3.**
   - A test teacher sees "Results" with their subjects' exams only, and a result's marked script with its pictures.
-  - `select count(*) from public.audit_log where action = 'result_script_viewed';` goes up by one for each opening.
+  - This count goes up by one for each opening:
+
+    ```sql
+    select count(*) from public.audit_log where action = 'result_script_viewed';
+    ```
   - A result of another subject, opened by its address: "This page could not be found."
 - **Release 4.**
   - A test teacher writes a note on a test child. The test parent sees it on the dashboard ("New note"), the subject page and the result. With email on, the email arrives and does not carry the note's words.
@@ -173,17 +220,57 @@ The processing server did not change in this part.
   - `{site}/images/stem-examspace-logo-document.png` and `{site}/fonts/plus-jakarta-sans-latin-400-normal.woff` open in a browser.
   - Mark a test series finished and press "Tell parents": the count shows before you confirm, and the page says how many were queued.
   - Send yourself a real test email and look at it in Gmail, Outlook and Apple Mail (owner gate, below).
-- **Every release.** `select rolconfig from pg_roles where rolname in ('authenticated', 'service_role');` still shows `statement_timeout=8s` and `statement_timeout=5min`.
+- **Every release.** This still shows `statement_timeout=8s` and `statement_timeout=5min`:
 
-**Staging.** Email is off on staging, so no note or report emails go there; the notes still show. Before pushing to staging, run `npx supabase migration list` against it to see what is there, then push. You do this yourself, with your password.
+  ```sql
+  select rolconfig from pg_roles where rolname in ('authenticated', 'service_role');
+  ```
+
+**Staging.** Email is off on staging, so no note or report emails go there; the notes still show. You push to staging yourself; both commands below need staging's database password. First see what it holds (without `--remote`, this command lists only the local test copy):
+
+```powershell
+npx supabase migration list --remote=tamhmcceowunlwbcxaoq
+```
+
+Then push. **This changes the staging database at once, with no question asked.**
+
+```powershell
+npx supabase db push --remote=tamhmcceowunlwbcxaoq --yes
+```
 
 ## Owner gates
 
 Before any deploy:
 
-1. **The browser tests. None of this part's browser tests has been run yet.** The computer never had the 2 GB of memory free they need. From `apps/web`, with at least 2 GB of memory free, run `E2E_PORT=3006 node e2e-local.mjs e2e/progress-family.spec.ts e2e/progress-staff.spec.ts e2e/results-family.spec.ts`. It builds the site, starts its own copy on port 3006 with the processing server and the Edge Functions, and runs the three files (35 tests). They cover: a parent switching between two children, the forecast and trend words, a withdrawn result leaving the line and coming back, a teacher's and a tutor's view, a Maths teacher refused a Physics result, each staff opening recorded, notes written, edited and hidden and shown as plain text, the report download and "Tell parents", and no sideways scroll at 390, 820 and 1440 pixels. Because they have never run, a first run may find mistakes in the tests themselves, as 4A's first run did. Then, on a machine with port 3005 free and at least 3 GB of memory free, run every browser test once: `npm run e2e:local -w @stem/web`. Do not deploy until both pass.
-2. **The website build.** `npm run build -w @stem/web` was not run either, for the same reason (the browser run above builds the site too). Expect it to stop once on Next.js's security notice and build on the second run, as before. Upgrading Next.js is its own step, with your go-ahead. The build also clears the one type-check error left (see "How it was tested").
-3. **One full database test run with at least 2 GB of memory free** (`npm run db:test:local`). It passed here in one run (see "How it was tested"), but with only about 1 GB free, and the timing checks are only trusted with 2 GB.
+1. **The browser tests. None of this part's browser tests has been run yet.** The computer never had the 2 GB of memory free they need. With at least 2 GB of memory free and the local test copy running, from the repository root:
+
+   ```powershell
+   $env:E2E_PORT = "3006"; npm run e2e:local -w @stem/web -- e2e/progress-family.spec.ts e2e/progress-staff.spec.ts e2e/results-family.spec.ts
+   ```
+
+   It builds the site, starts its own copy on port 3006 with the processing server and the Edge Functions, and runs the three files (35 tests). They cover: a parent switching between two children, the forecast and trend words, a withdrawn result leaving the line and coming back, a teacher's and a tutor's view, a Maths teacher refused a Physics result, each staff opening recorded, notes written, edited and hidden and shown as plain text, the report download and "Tell parents", and no sideways scroll at 390, 820 and 1440 pixels. Because they have never run, a first run may find mistakes in the tests themselves, as 4A's first run did. Then run every browser test once, with port 3005 free and at least 3 GB of memory free, in a new PowerShell window (so the port setting above no longer applies):
+
+   ```powershell
+   npm run e2e:local -w @stem/web
+   ```
+
+   Do not deploy until both pass.
+2. **The website build** was not run either, for the same reason (the browser run above builds the site too). On its own:
+
+   ```powershell
+   npm run build -w @stem/web
+   ```
+
+   Expect it to stop once on Next.js's security notice and build on the second run, as before. Upgrading Next.js is its own step, with your go-ahead. The build also clears the one type-check error left (see "How it was tested").
+3. **One full database test run with at least 2 GB of memory free.** It passed here in one run (see "How it was tested"), but with only about 1 GB free, and the timing checks are only trusted with 2 GB. With the local test copy running, rebuild it first, then run the tests:
+
+   ```powershell
+   npx supabase db reset --local
+   ```
+
+   ```powershell
+   npm run db:test:local
+   ```
 4. **Look at the new pages at 390, 820 and 1440 pixels wide**, on a phone, an iPad and a computer if you can: the parent and student homes, a subject's progress page, a result page with "Topics to revise" and notes, /admin/series, /admin/topics, an exam's structure page with the topic chips, the exam form, and the staff pages (/staff/students/…, /teacher/results, "My students"). The browser tests check that nothing scrolls sideways at those widths in a test browser, but nobody has yet looked at these pages, in any browser or on any device.
 5. **`countUnlevelled` on its first live load.** The count on /admin/exams ("{n} exams with published results have no level yet.") was checked by reading the code. On its first live load, compare it with the SQL under "Check afterwards".
 6. **A real test email in Gmail, Outlook and Apple Mail.** Only headless Edge was used here. Outlook on a desktop will draw square corners on the card and the button; that is expected.
@@ -206,7 +293,7 @@ Before any deploy:
 
 **The whole branch, on 1 December 2026,** on the local test copy only, one suite at a time, on a computer with between 0.3 and 1.7 GB of memory free:
 
-- **The local database was rebuilt from nothing** with every migration in order (`db reset --local`), 20261129000001 to 20261129000006 included. That worked first time.
+- **The local database was rebuilt from nothing** with every migration in order (`npx supabase db reset --local`), 20261129000001 to 20261129000006 included. That worked first time.
 - **Database tests: 76 files and 5,126 checks, all passing, in one run** of `npm run db:test:local`, with about 0.9 to 1.2 GB free. The new files are 071 to 076 (levels and series 53, topics 111, what families read 52, what staff read 36, notes 36, "Tell parents" 21). 064 to 070, 4A's results tests, pass unchanged. The timing checks passed too, but are only trusted with 2 GB free (owner gate 3).
 - **Edge Function tests: 211 passed, 0 failed, 1 skipped,** with the local functions server running (it was stopped afterwards). A first run had 6 failures, all in `paper-release-notify`, which this part did not change: this copy's local test settings file had no `CRON_SECRET`. A made-up local value was added to that file (it is never committed) and the second run passed.
 - **Website tests: 771 passed** (2 sample writers are skipped by design). **Shared code tests: 273 passed.**
