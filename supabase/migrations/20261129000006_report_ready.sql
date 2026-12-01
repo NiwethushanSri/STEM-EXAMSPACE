@@ -15,7 +15,8 @@
 --                                            index and on conflict do nothing make a double press, or two admins at once, safe).
 --                                            Pressing again with nothing new answers {ok, queued: 0} (p_children 0).
 --                                            One audit_log row when at least one notice is queued: action series_parents_told,
---                                            target_type series, target_id the series, reason "12 children" (or "1 child").
+--                                            target_type exam_series (as every series row), target_id the series, reason
+--                                            "12 children" (or "1 child").
 -- A child counts, in the preview and for a notice, only when all of these hold: they have a published result on an exam of the
 -- series (published as staff_can_see and results_family_rows spell it: exam_results.state = 'published' and the result's
 -- version above 0 with its result_versions row; a withdrawn result does not count); they have no report_ready notice for the
@@ -289,7 +290,7 @@ begin
   get diagnostics v_queued = row_count;
   if v_queued > 0 then
     insert into public.audit_log (actor_id, action, target_type, target_id, reason)
-    values (v_actor, 'series_parents_told', 'series', p_series,
+    values (v_actor, 'series_parents_told', 'exam_series', p_series,
             v_queued || case when v_queued = 1 then ' child' else ' children' end);
   end if;
   return jsonb_build_object('ok', true, 'queued', v_queued);

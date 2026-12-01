@@ -7,6 +7,9 @@
 -- admins read it directly; everyone else goes through the functions below. exams.series_id restricts deletion of a
 -- series that exams still use (there is no delete function in this task).
 --
+-- "Teacher" here means an active teacher, as save_exam has it: a pending or profile_incomplete teacher is forbidden, as
+-- anyone else is, even with subjects in teacher_subjects (final review M2).
+--
 --   exam_series_list()                     owner, admin, teacher: {ok, series: [{id, name, finished_at, exams}], more}
 --                                          newest first, at most 500; exams is the number of exams in the series.
 --   exam_series_save(p_id, p_name)         admins: {ok, id}; p_id null creates. invalid_input, not_found, conflict.
@@ -57,7 +60,8 @@ declare
   v_rows jsonb;
   v_n int;
 begin
-  if not (public.is_staff_admin() or public.my_role() = 'teacher') then
+  if not (public.is_staff_admin() or exists (select 1 from public.profiles p
+                                             where p.id = auth.uid() and p.status = 'active' and p.role = 'teacher')) then
     return jsonb_build_object('ok', false, 'code', 'forbidden');
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'finished_at', x.finished_at, 'exams', x.exams)
@@ -157,7 +161,8 @@ declare
   v_admin boolean := public.is_staff_admin();
   v_exam public.exams%rowtype;
 begin
-  if not (v_admin or public.my_role() = 'teacher') then
+  if not (v_admin or exists (select 1 from public.profiles p
+                             where p.id = v_actor and p.status = 'active' and p.role = 'teacher')) then
     return jsonb_build_object('ok', false, 'code', 'forbidden');
   end if;
   if p_exam is null then
