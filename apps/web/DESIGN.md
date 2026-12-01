@@ -307,6 +307,7 @@ spacing:
   tile-gap: "12px"
   shell-bar-height: "56px"
   shell-drawer-width: "264px"
+  shell-rail-width: "72px"
   shell-drawer-modal-width: "min(300px, 86vw)"
   shell-content-pad: "16px"
   shell-content-pad-md: "24px"
@@ -573,7 +574,7 @@ This system covers two surfaces. The public home page (`src/app/page.tsx`, `src/
 - In every chart: marks are solid blue, the cohort is a dotted slate line, the forecast is dashed orange.
 - Hand-drawn blue ring on one heading word; navy line drawings with people.
 - Realistic pictured artefacts: tablet with docked pen, flagship phone, red examiner pen and Kalam handwriting.
-- Staff frame: 56px navy bar, 264px white drawer from 1024px (a modal slide-in below), pale blue-grey page ground, 12px-cornered hairline cards, menu grouped by the exam's journey with emblem-coloured dots, product type scale 12 to 26px.
+- Staff frame: 56px navy bar, a white menu from 1024px that is a 72px icon rail until the user opens it out to 264px (a modal slide-in below), solid flat icons, pale blue-grey page ground, 12px-cornered hairline cards, menu grouped by the exam's journey with emblem-coloured dots, product type scale 12 to 26px.
 
 ## Colors
 
@@ -667,7 +668,7 @@ A product scale, smaller and one weight lighter than the home page (700, not 800
 
 Centered container of 1180px (header 1280px) with a fluid gutter. Sections breathe at clamp(64px, 8vw, 104px) and alternate white and soft grey. The hero is a 1.3 : 0.8 split (copy left, three role cards right). The analysis dashboard sits full container width under a centered heading: subject tabs and a muted "Example student" line on top, four KPI tiles in a row (two by two under 760px), then a 1.35 : 1 split of progress chart and topic breakdown (stacked at 1024px). Marking, results-on-the-phone and index-card sections are asymmetric two-column splits that stack at 1024px. Papers sit in a three-column grid (two at 1024px, one at 760px); the audience cards sit three across (one column at 900px); the three steps sit side by side with drawings overhanging their tops, becoming horizontal drawing-plus-text rows at 1024px and stacked at 560px. Under 860px the header nav hides and a horizontally scrolling pill section menu appears below the header. Sticky header 72px (64px on phones); sections carry scroll-margin to clear it. Card grids use a 20px gap; tile rows inside the dashboard use 12px.
 
-**Staff frame.** A sticky 56px navy bar over a flex row: the drawer, then the content column. From 1024px the drawer is pinned, 264px wide, sticky under the bar and scrolling on its own, with a hairline right edge. Below 1024px it is hidden and the bar's 44px menu button opens it as a modal sheet sliding in from the left (min(300px, 86vw), dimmed navy backdrop, closed by backdrop click, its Close button or any page change); it then carries the area name on top and the signed-in account at its foot. The bar holds, left to right: menu button (below 1024px), the exact logo on a white plate, the area name (from 640px), then at the right the avatar, name and role (from 768px) and Sign out, which is present at every width. Content pads 16px, 24px from 640px and 32px from 1024px, with 24px under the page title and 40px at the foot. The menu is an unlabelled first group (Dashboard or Home) and then journey groups, 12px apart, with 2px between items. A preview banner, when present, spans the content column above the page. Pages must not scroll sideways at 390, 820 or 1440px; a Table scrolls inside its own box.
+**Staff frame.** A sticky 56px navy bar over a flex row: the drawer, then the content column. From 1024px the drawer is pinned, sticky under the bar and scrolling on its own, with a hairline right edge: a 72px icon rail by default, opened out to 264px by the bar's menu button (`aria-expanded`), and the choice is kept in the browser (`localStorage`, key `stem-shell-menu`). Below 1024px it is hidden and the bar's 44px menu button opens it as a modal sheet sliding in from the left (min(300px, 86vw), dimmed navy backdrop, closed by backdrop click, its Close button or any page change); it then carries the area name on top and the signed-in account at its foot. The bar holds, left to right: menu button (at every width; from 1024px it sits on the rail's centre line), the exact logo on a white plate, the area name (from 640px), then at the right the avatar, name and role (from 768px) and Sign out, which is present at every width. Content pads 16px, 24px from 640px and 32px from 1024px, with 24px under the page title and 40px at the foot. The menu is an unlabelled first group (Dashboard or Home) and then journey groups, 12px apart, with 2px between items. A preview banner, when present, spans the content column above the page. Pages must not scroll sideways at 390, 820 or 1440px; a Table scrolls inside its own box.
 
 ## Elevation & Depth
 
@@ -748,7 +749,7 @@ Plain, dense, product-grade. Built once in `AppShell.tsx` and shared by every st
 
 **Top bar.** 56px logo navy, sticky, 8px side padding on phones and 16px from 640px. Menu button (44px circle, white, hover white at 10%, below 1024px), the logo on a white 8px plate, a hairline-divided area name, then the account cluster and Sign out. Sign out is a white-outline pill (36px, 44px on coarse pointers), the one visible Sign out on a page.
 
-**Navigation drawer.** White, 264px pinned from 1024px, a modal sheet below. Its menu is a role's list of groups: an unlabelled first group, then groups by the exam's journey, each a 12px/600 muted label led by its journey dot above icon-led items. An item is a full pill, 36px high (44px on coarse pointers), 14px text, a 20px outline icon (24 grid, 1.75 stroke, from `ShellIcons.tsx`), muted at rest and Logo Blue when current. The current item takes the Blue Mist pill with Pressed Blue 600 text and carries `aria-current="page"`; the match is the longest item the path sits under. Hover tints to Drawer Hover over 150ms. Labels truncate, never wrap. A lead marker's menu gains Review under Marking.
+**Navigation drawer.** White and pinned from 1024px, a modal sheet below. Pinned, it is a 72px icon rail until the user opens it out to 264px; the width eases over 220ms (only when the user toggles it, never when a saved choice is restored on load) and the names fade in once there is room. Icons and journey dots sit on the rail's 36px centre line at both widths, so opening it out only adds the names beside them. In the rail the names stay for screen readers and show as a navy name tip (12.5px/600 white, 6px corners, soft shadow) 8px right of the rail on mouse hover or keyboard focus; journey labels shrink to their dots. Its menu is a role's list of groups: an unlabelled first group, then groups by the exam's journey, each a 12px/600 muted label led by its journey dot above icon-led items. An item is a full pill, 36px high (44px on coarse pointers), 14px text, a 20px solid flat icon (24 grid, filled with the current colour, Material Icons filled style, from `ShellIcons.tsx`), muted at rest and Logo Blue when current. The current item takes the Blue Mist pill with Pressed Blue 600 text and carries `aria-current="page"`; the match is the longest item the path sits under. Hover tints to Drawer Hover over 150ms. Labels truncate, never wrap. A lead marker's menu gains Review under Marking.
 
 **Phone menu.** The same menu in a modal dialog with a 220ms slide-in from the left (cubic-bezier(0.16, 1, 0.3, 1)), switched off under reduced motion; its dimmed backdrop and any page change close it.
 
@@ -780,6 +781,7 @@ Plain, dense, product-grade. Built once in `AppShell.tsx` and shared by every st
 - **Do** build staff and family pages inside `AppShell`: navy 56px bar, white drawer, pale ground (#f4f6fb), white 12px hairline cards, 24px navy title.
 - **Do** group a role's menu by the exam's journey, with the emblem dot beside each group label, and mark the current item with the Blue Mist pill.
 - **Do** keep every menu item 36px (44px on coarse pointers), and Sign out visible in the bar at every width.
+- **Do** draw frame icons as solid flat shapes from `ShellIcons.tsx`, and keep a new menu item's icon and dot on the rail's centre line so it reads in the slim rail.
 - **Do** use `blue-*` and `slate-*` inside the frame (they are remapped onto the logo palette), and Badge tones or emblem tints for green, amber and red.
 - **Do** write labels in sentence case and set figures in tabular numerals.
 
