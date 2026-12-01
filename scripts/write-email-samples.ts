@@ -1,18 +1,21 @@
 // Writes the email samples the owner looks at (document-style-brief.md, "Samples"): one HTML file per family template
 // from the made-up data the email unit tests use, the hard cases, and an index.html linking to them all, into the
 // git-ignored samples folder. Nothing is sent. Run from the repository root:
-//   deno run --allow-env=SITE_URL --allow-write=.superpowers --config supabase/functions/deno.json scripts/write-email-samples.ts
+//   deno run --allow-env=SITE_URL --allow-read=apps/web/public/images --allow-write=.superpowers --config supabase/functions/deno.json scripts/write-email-samples.ts
 import { _renderForTest, type EmailTemplate } from "../supabase/functions/_shared/email.ts";
 import { esc } from "../supabase/functions/_shared/email-layout.ts";
 import { FAMILY_TEMPLATES, FIXTURE_SITE, HARD_CASES, TYPICAL } from "../supabase/functions/_shared/email-fixtures.ts";
 
 const OUT = new URL("../.superpowers/sdd/2026-11-29-phase4b-family-progress/samples/emails/", import.meta.url);
 
-// A real email loads the logo from the site, and the made-up site has none. The samples are opened from disk, so the
-// logo (only) points at the repository's copy of the same file, as an absolute file:/// URL that works wherever the
-// sample is opened from. Every other link keeps the made-up site.
+// A real email loads the logo from the site, and the made-up site has none. The samples may be opened on another device,
+// so the logo (only) is carried inline: the repository's copy of the same file as a data: URI, and every sample stands
+// alone. Every other link keeps the made-up site.
 const SITE_LOGO = `${FIXTURE_SITE}/images/stem-examspace-logo-document.png`;
-const LOCAL_LOGO = new URL("../apps/web/public/images/stem-examspace-logo-document.png", import.meta.url).href;
+const logoBytes = await Deno.readFile(new URL("../apps/web/public/images/stem-examspace-logo-document.png", import.meta.url));
+let logoBinary = "";
+for (let i = 0; i < logoBytes.length; i += 0x8000) logoBinary += String.fromCharCode(...logoBytes.subarray(i, i + 0x8000));
+const LOCAL_LOGO = `data:image/png;base64,${btoa(logoBinary)}`;
 
 Deno.env.set("SITE_URL", FIXTURE_SITE);
 await Deno.mkdir(OUT, { recursive: true });
