@@ -270,9 +270,13 @@ Deno.test("link_templates_have_button_and_plain_link", async () => {
         }</a>`,
       );
       assert(button.test(html), `${t}: button`);
-      // Under it, the same link as plain text, wrapped anywhere.
+      // Under it, after a muted "Or copy this link:", the same link as plain text, wrapped anywhere and Logo Blue like
+      // every link (DESIGN.md, the One Blue Rule; ruling R43).
+      assert(/color:#5a6382;">Or copy this link:<br>/.test(html), `${t}: muted lead-in`);
       const plainLink = new RegExp(
-        `Or copy this link:<br>\\s*<a href="${reEscape(href)}" [^>]*word-break:break-all[^>]*>${reEscape(href)}</a>`,
+        `Or copy this link:<br>\\s*<a href="${reEscape(href)}" style="color:#1f64ae;[^"]*word-break:break-all[^"]*">${
+          reEscape(href)
+        }</a>`,
       );
       assert(plainLink.test(html), `${t}: plain link`);
       // The link only ever appears escaped.

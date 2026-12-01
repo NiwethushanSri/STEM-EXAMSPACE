@@ -18,8 +18,8 @@ export function esc(s: string): string {
 // DESIGN.md tokens.
 const INK = "#10224f"; // ink, Logo Navy: headings and the wordmark
 const TEXT = "#2b3550"; // text: body copy
-const MUTED = "#5a6382"; // muted: the plain link and the footer
-const PRIMARY = "#1f64ae"; // primary, Logo Blue: the button
+const MUTED = "#5a6382"; // muted: "Or copy this link:" and the footer
+const PRIMARY = "#1f64ae"; // primary, Logo Blue: the button and the plain link (the One Blue Rule, R43)
 const BG_SOFT = "#f7f8fa"; // bg-soft: behind the card
 const BORDER = "#e3e6ec"; // border, Hairline: the card's edge
 const WHITE = "#ffffff";
@@ -81,7 +81,8 @@ export interface EmailAction {
   label: string;
 }
 
-/** A Logo Blue pill made of a table cell (a bulletproof button, not a <button>), then the same link as plain text.
+/** A Logo Blue pill made of a table cell (a bulletproof button, not a <button>), then, after a muted "Or copy this
+ * link:", the same link as plain text in Logo Blue, as every link is.
  * Outlook ignores padding on the link and draws square corners, so mso-padding-alt pads the cell there instead. */
 function actionBlock(a: EmailAction): string {
   const href = esc(a.href);
@@ -91,7 +92,7 @@ function actionBlock(a: EmailAction): string {
       esc(a.label)
     }</a></td></tr></table>` +
     `<p style="margin:0 0 16px;${SMALL_TEXT}">Or copy this link:<br>` +
-    `<a href="${href}" style="color:${MUTED};text-decoration:underline;word-break:break-all;">${href}</a></p>`;
+    `<a href="${href}" style="color:${PRIMARY};text-decoration:underline;word-break:break-all;">${href}</a></p>`;
 }
 
 export interface LayoutParts {
