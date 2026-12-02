@@ -131,7 +131,6 @@ const roleNav: Record<string, RoleMenu> = {
           { href: "/admin/venues", label: "Venues", icon: "pin" },
           { href: "/admin/bookings", label: "Bookings & payments", icon: "ticket" },
           { href: "/admin/papers", label: "Paper allocation", icon: "file" },
-          { href: "/admin/papers/upload", label: "Upload papers", icon: "upload" },
         ],
       },
       {

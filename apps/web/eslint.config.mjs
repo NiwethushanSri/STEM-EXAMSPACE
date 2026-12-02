@@ -33,7 +33,6 @@ const eslintConfig = defineConfig([
       "src/app/student/timetable/page.tsx",
       "src/components/AlertsPanel.tsx",
       "src/components/PaperMarking.tsx",
-      "src/components/PaperUpload.tsx",
       "src/components/PdfViewer.tsx",
       "src/components/ProgressReport.tsx",
     ],
