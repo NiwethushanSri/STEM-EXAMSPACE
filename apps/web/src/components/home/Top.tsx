@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { countdownText, londonDate, paperState, pickNextPaper, type PublicExam } from "@/lib/home-exams";
-import { ArrowIcon, DoodleBook, DoodleMarks, DoodleSit, ParentIcon, Ring, StudentIcon, TutorIcon } from "./Icons";
+import { ArrowIcon, CalendarIcon, DoodleBook, DoodleMarks, DoodleSit, ParentIcon, Ring, SignInIcon } from "./Icons";
 import s from "./home.module.css";
 
 /** One word of a heading, circled by hand in blue. `after` (such as a comma) stays on the word's line, outside the ring. */
@@ -69,27 +69,28 @@ export function Header({ signedIn, bookHref, onHome = true }: { signedIn: boolea
   );
 }
 
-const ROLES = [
+// Three different ways in. Everyone with an account uses the one sign-in, so there is one sign-in card, not one per role.
+const START = [
   {
     href: "/login",
-    title: "Parents",
-    sub: "Book papers, see results and follow progress",
+    title: "Sign in",
+    sub: "One account for students, parents and tutors",
+    tone: s.toneOther,
+    icon: <SignInIcon />,
+  },
+  {
+    href: "/register",
+    title: "Register your child",
+    sub: "New family? Create your child’s account",
     tone: s.toneMaths,
     icon: <ParentIcon />,
   },
   {
-    href: "/login",
-    title: "Students",
-    sub: "Your bookings, index card and results",
-    tone: s.toneOther,
-    icon: <StudentIcon />,
-  },
-  {
-    href: "/login",
-    title: "Tutors",
-    sub: "Follow your students’ bookings",
+    href: "/exams",
+    title: "See the timetable",
+    sub: "Dates, halls, seats left and prices",
     tone: s.toneComputing,
-    icon: <TutorIcon />,
+    icon: <CalendarIcon />,
   },
 ];
 
@@ -128,7 +129,7 @@ export function Hero({ next, days, bookHref }: { next: PublicExam | null | undef
           </div>
         </div>
         <nav aria-label="Start here" className={s.roles}>
-          {ROLES.map((r) => (
+          {START.map((r) => (
             <Link key={r.title} href={r.href} className={s.role}>
               <span className={`${s.roleIcon} ${r.tone}`}>{r.icon}</span>
               <span>
@@ -138,13 +139,6 @@ export function Hero({ next, days, bookHref }: { next: PublicExam | null | undef
               <ArrowIcon className={s.roleArrow} />
             </Link>
           ))}
-          {/* All three cards open sign-in; families without an account start here. */}
-          <p className={s.rolesNew}>
-            New family?{" "}
-            <Link href="/register" className={s.textLink}>
-              Register your child <ArrowIcon />
-            </Link>
-          </p>
         </nav>
       </div>
     </section>
