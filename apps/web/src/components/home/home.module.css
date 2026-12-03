@@ -471,6 +471,14 @@
   color: var(--ink);
 }
 
+.rolesNew {
+  margin: 6px 0 0;
+  padding: 0 20px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
 /* ---------- How it works ---------- */
 
 .steps {
