@@ -1,5 +1,5 @@
 import "server-only";
-import { examMessageFor, type ExamContext } from "@stem/shared";
+import { examMessageFor, seriesMessageFor, type ExamContext, type ExamLevel } from "@stem/shared";
 import { createClient } from "@/lib/supabase/server";
 import type { ExamValues } from "@/lib/exam-form";
 import { formatPence } from "@/lib/money";
@@ -54,6 +54,21 @@ export async function saveHomeRules(supabase: Client, examId: string, v: ExamVal
   const res = data && typeof data === "object" && !Array.isArray(data) ? (data as { ok?: unknown }) : null;
   if (!error && res?.ok === true) return null;
   return "The exam was saved, but its home exam rules and allowed materials were not. Open the exam and save the rules again.";
+}
+
+/**
+ * Saves the level and series of an exam (null clears one). Run after save_exam, as saveHomeRules is: save_exam does not
+ * take them. Returns a sentence for the person saving when it fails, else null; the exam itself is already saved by then.
+ */
+export async function saveLevelSeries(supabase: Client, examId: string, level: ExamLevel | null, seriesId: string | null): Promise<string | null> {
+  const { data, error } = await supabase.rpc("exam_level_series_set", {
+    p_exam: examId,
+    p_level: level as unknown as string,
+    p_series: seriesId as unknown as string,
+  });
+  const res = data && typeof data === "object" && !Array.isArray(data) ? (data as { ok?: unknown; code?: unknown }) : null;
+  if (!error && res?.ok === true) return null;
+  return `The exam was saved, but its level and series were not. ${seriesMessageFor(typeof res?.code === "string" ? res.code : undefined)}`;
 }
 
 /**

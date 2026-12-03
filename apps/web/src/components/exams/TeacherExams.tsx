@@ -6,6 +6,7 @@ import { Badge, Card } from "@/components/AppShell";
 import { ExamForm } from "@/components/exams/ExamForm";
 import { saveTeacherExamAction, type TeacherExamResult } from "@/app/teacher/exams/actions";
 import type { ExamRow, SubjectOption, VenueOption } from "@/lib/exams-staff";
+import type { SeriesOption } from "@/lib/levels-series";
 import { SITTING_LABEL } from "@/lib/exam-form";
 import { formatLondon } from "@/lib/money";
 
@@ -13,7 +14,7 @@ const STATUS_TONE = { draft: "slate", published: "green", cancelled: "red", comp
 const STATUS_LABEL = { draft: "Draft", published: "Published", cancelled: "Cancelled", completed: "Completed" } as const;
 
 /** A teacher's exams: their own subjects only; drafts can be created and edited, nothing else. No price, no publish. */
-export function TeacherExams({ exams, subjects, venues }: { exams: ExamRow[]; subjects: SubjectOption[]; venues: VenueOption[] }) {
+export function TeacherExams({ exams, subjects, venues, series }: { exams: ExamRow[]; subjects: SubjectOption[]; venues: VenueOption[]; series: SeriesOption[] }) {
   const [editing, setEditing] = useState<ExamRow | "new" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -77,6 +78,7 @@ export function TeacherExams({ exams, subjects, venues }: { exams: ExamRow[]; su
           withPrice={false}
           subjects={subjects}
           venues={venues}
+          series={series}
           exam={editing === "new" ? null : editing}
           busy={busy}
           error={formError}
