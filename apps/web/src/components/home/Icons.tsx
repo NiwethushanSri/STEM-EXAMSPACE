@@ -47,6 +47,26 @@ export function StudentIcon({ className }: P) {
   );
 }
 
+/** Sign in: an arrow going in through a door. */
+export function SignInIcon({ className }: P) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" {...stroke}>
+      <path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14" />
+      <path d="M3.5 12H14M10 8l4 4-4 4" />
+    </svg>
+  );
+}
+
+/** The timetable: a calendar page. */
+export function CalendarIcon({ className }: P) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" {...stroke}>
+      <rect x="3.5" y="5" width="17" height="15" rx="2" />
+      <path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2" />
+    </svg>
+  );
+}
+
 /** A teacher: an open book. */
 export function TeacherIcon({ className }: P) {
   return (
