@@ -26,6 +26,7 @@ function q(key: string, label: string, maxMark: number | null, more: Partial<Dra
     optionGroupKey: null,
     guidance: "",
     alternatives: "",
+    schemePage: null,
     points: [],
     ...more,
   };
@@ -62,6 +63,22 @@ describe("parse_label", () => {
 describe("validate_reports_each_bad_row", () => {
   it("accepts the test structure", () => {
     expect(validateStructure(base(), paper)).toEqual({ ok: true });
+  });
+
+  it("takes a scheme page from 1 to 500, or none", () => {
+    for (const ok of [null, 1, 500]) {
+      const d = base();
+      d.questions[0] = { ...d.questions[0], schemePage: ok };
+      expect(validateStructure(d, paper)).toEqual({ ok: true });
+    }
+    for (const bad of [0, 501, 2.5, Number.NaN]) {
+      const d = base();
+      d.questions[0] = { ...d.questions[0], schemePage: bad };
+      expect(validateStructure(d, paper)).toEqual({
+        ok: false,
+        errors: [{ key: "q1", message: "The mark scheme page is a whole number from 1 to 500." }],
+      });
+    }
   });
 
   it("names every bad row with a message", () => {
@@ -185,7 +202,7 @@ describe("reading and sending a structure", () => {
     option_groups: [],
     questions: [
       { id: "id-1", parent_id: null, label: "1", position: 1, max_mark: 3.0, mark_step: 1.0, levels: false, pages: [1], areas: [],
-        group_id: "g-1", option_group_id: null, guidance: "Units needed.", alternatives: null,
+        group_id: "g-1", option_group_id: null, guidance: "Units needed.", alternatives: null, scheme_page: 3,
         points: [{ id: "p-1", label: "M1", marks: 1.0, marks_to: null, text: "speed = distance / time" }] },
       { id: "id-2", parent_id: null, label: "2", position: 2, max_mark: null, mark_step: 1.0, levels: false, pages: [2, 3], areas: [],
         group_id: "g-1", option_group_id: null, guidance: null, alternatives: null, points: [] },
@@ -212,10 +229,11 @@ describe("reading and sending a structure", () => {
     expect(payload.groups).toEqual([{ key: "g-1", label: "G1" }]);
     expect(payload.questions[0]).toEqual({
       id: "id-1", key: "id-1", parent_key: null, label: "1", max_mark: 3, mark_step: 1, levels: false, pages: [1], areas: [],
-      group_key: "g-1", option_group_key: null, guidance: "Units needed.", alternatives: null,
+      group_key: "g-1", option_group_key: null, guidance: "Units needed.", alternatives: null, scheme_page: 3,
       points: [{ label: "M1", marks: 1, marks_to: null, text: "speed = distance / time" }],
     });
     expect(payload.questions[1].guidance).toBeNull();
+    expect(payload.questions[1].scheme_page).toBeNull();
   });
 
   it("refuses an answer that is not a structure", () => {

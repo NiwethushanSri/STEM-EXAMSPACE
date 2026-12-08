@@ -14,6 +14,7 @@ import {
   LABEL_MAX,
   MARK_SCHEME_MAX_BYTES,
   MAX_MARK,
+  SCHEME_PAGE_MAX,
   OPTION_LABEL_MAX,
   POINT_LABEL_MAX,
   POINT_TEXT_MAX,
@@ -391,7 +392,11 @@ export function StructureEditor({
 
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" onClick={() => toggle(q.key)} aria-expanded={panel} className={QUIET}>
-            Mark scheme{q.points.length ? ` (${q.points.length} ${q.points.length === 1 ? "point" : "points"})` : ""}
+            Mark scheme
+            {[
+              q.points.length ? `${q.points.length} ${q.points.length === 1 ? "point" : "points"}` : null,
+              q.schemePage !== null ? `PDF page ${q.schemePage}` : null,
+            ].filter(Boolean).join(", ").replace(/^(.+)$/, " ($1)")}
           </button>
           {!readOnly && depth < 3 && !(locked && !parent && q.id !== null) && (
             <button type="button" onClick={() => change(addPart(draft, q.key))} className={QUIET}>
@@ -438,6 +443,26 @@ export function StructureEditor({
     const setPoint = (i: number, p: Partial<DraftPoint>) => edit(q.key, { points: q.points.map((x, j) => (j === i ? { ...x, ...p } : x)) });
     return (
       <div className="mt-3 space-y-3 rounded border border-slate-200 bg-slate-50 p-3">
+        <label className="flex flex-col">
+          <span className={FIELD_LABEL}>Page in the mark scheme PDF</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={SCHEME_PAGE_MAX}
+            step={1}
+            value={q.schemePage ?? ""}
+            onChange={(e) => edit(q.key, { schemePage: toNumber(e.target.value) })}
+            disabled={readOnly}
+            aria-label={`Page of the mark scheme PDF for question ${name}`}
+            aria-describedby={`${q.key}-scheme-page-help`}
+            className={`${INPUT} w-24`}
+          />
+          <span id={`${q.key}-scheme-page-help`} className="mt-1 text-xs text-slate-500">
+            Usually left empty: the marker&apos;s Scheme panel finds the question in the PDF by its number. Set a page when it
+            cannot, for example a scanned scheme or one numbered differently.
+          </span>
+        </label>
         <div>
           <h4 className="text-xs font-semibold text-slate-700">Marking points</h4>
           {q.points.length === 0 && <p className="mt-1 text-xs text-slate-500">No marking points yet.</p>}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { SCHEME_BUTTON_ID } from "@/components/marking/SchemeDrawer";
 import { FOCUS } from "@/components/marking/ToolBar";
 import { validMark, type MarkEntry } from "@/lib/marking-marks";
 import { formatMark, markControls, type ScreenQuestion } from "@/lib/marking-screen";
@@ -28,8 +29,8 @@ const marksWord = (n: number) => `${formatMark(n)} ${n === 1 ? "mark" : "marks"}
 /**
  * The right area: the current question, out of its maximum, with its marking points, alternatives and guidance; the
  * mark buttons (up to 21) and, for a question out of more than 9, a number box beside them (the number box alone when
- * there would be more than 21 buttons), "+½" for a question in half marks, "NR"; the mark
- * scheme PDF; and the private note to the lead marker. `disabled` when input has stopped or the piece is read only.
+ * there would be more than 21 buttons), "+½" for a question in half marks, "NR"; the Scheme button, which slides the mark
+ * scheme PDF in beside this panel at the question's page; and the private note to the lead marker. `disabled` when input has stopped or the piece is read only.
  */
 export function MarkPanel({
   question,
@@ -39,6 +40,7 @@ export function MarkPanel({
   note,
   onNote,
   onOpenScheme,
+  schemeOpen,
   schemeMessage,
 }: {
   question: ScreenQuestion | null;
@@ -47,8 +49,9 @@ export function MarkPanel({
   disabled: boolean;
   note: string;
   onNote: (text: string) => void;
-  /** Present when the exam has a mark scheme PDF. */
+  /** Present when the exam has a mark scheme PDF: opens or closes the scheme panel. */
   onOpenScheme: (() => void) | null;
+  schemeOpen: boolean;
   schemeMessage: string | null;
 }) {
   const noteId = useId();
@@ -63,8 +66,16 @@ export function MarkPanel({
       )}
       {onOpenScheme && (
         <div>
-          <button type="button" onClick={onOpenScheme} className={`min-h-11 w-full rounded border border-slate-300 bg-white px-3 text-sm font-medium text-blue-800 hover:bg-slate-50 ${FOCUS}`}>
-            Open the mark scheme PDF
+          <button
+            id={SCHEME_BUTTON_ID}
+            type="button"
+            onClick={onOpenScheme}
+            aria-expanded={schemeOpen}
+            aria-keyshortcuts="M"
+            className={`min-h-11 w-full rounded border px-3 text-sm font-medium ${schemeOpen ? "border-blue-700 bg-blue-50 text-blue-900" : "border-slate-300 bg-white text-blue-800 hover:bg-slate-50"} ${FOCUS}`}
+          >
+            {schemeOpen ? "Hide the mark scheme" : "Scheme"}
+            {!schemeOpen && question?.schemePage ? <span className="font-normal text-slate-600">{` · page ${question.schemePage}`}</span> : null}
           </button>
           {schemeMessage && (
             <p role="alert" className="mt-1 text-sm text-amber-900">

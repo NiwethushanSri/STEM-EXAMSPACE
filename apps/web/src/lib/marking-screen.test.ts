@@ -5,6 +5,7 @@ import {
   ACCESS_TICK_MS,
   accessCheckDue,
   accessCheckOutcome,
+  clampSchemePage,
   firstLeaf,
   labelList,
   markControls,
@@ -37,10 +38,10 @@ const opened = {
     version: 1,
     questions: [
       { id: U(10), parent_id: null, label: "1", position: 1, max_mark: 3, mark_step: 1, levels: false, pages: [1], guidance: "Accept km/h", alternatives: null, option_group_id: null, points: [{ id: U(90), label: "M1", marks: 1, marks_to: null, text: "Method" }] },
-      { id: U(11), parent_id: null, label: "2", position: 2, max_mark: null, mark_step: 1, levels: false, pages: [], option_group_id: null, points: [] },
+      { id: U(11), parent_id: null, label: "2", position: 2, max_mark: null, mark_step: 1, levels: false, pages: [], option_group_id: null, scheme_page: 4, points: [] },
       { id: U(12), parent_id: U(11), label: "a", position: 1, max_mark: 2, mark_step: 1, levels: false, pages: [2], option_group_id: null, points: [] },
       { id: U(13), parent_id: U(11), label: "b", position: 2, max_mark: 5, mark_step: 0.5, levels: true, pages: [3], option_group_id: null, points: [] },
-      { id: U(14), parent_id: U(13), label: "i", position: 1, max_mark: 1, mark_step: 1, levels: false, pages: [3], option_group_id: null, points: [] },
+      { id: U(14), parent_id: U(13), label: "i", position: 1, max_mark: 1, mark_step: 1, levels: false, pages: [3], option_group_id: null, scheme_page: 5, points: [] },
     ],
     option_groups: [{ id: U(80), label: "Answer 1 of these", choose: 1 }],
     mark_scheme_file: { id: U(70), storage_path: `${U(60)}/${U(70)}.pdf` },
@@ -95,6 +96,18 @@ describe("parseOpened", () => {
     expect(r.piece.questions[0].points).toEqual([{ id: U(90), label: "M1", marks: 1, marksTo: null, text: "Method" }]);
     expect(r.piece.questions[0].guidance).toBe("Accept km/h");
     expect(r.piece.questions[0].alternatives).toBe("");
+  });
+
+  it("gives each question its scheme page, a part without one its question's", () => {
+    const r = parseOpened(opened);
+    if (!r.ok) throw new Error("not ok");
+    expect(r.piece.questions.map((q) => [q.label, q.schemePage])).toEqual([
+      ["1", null],
+      ["2", 4],
+      ["2(a)", 4],
+      ["2(b)", 4],
+      ["2(b)(i)", 5],
+    ]);
   });
 
   it("keeps saved marks, the note and annotations of known kinds for the model", () => {
@@ -284,5 +297,24 @@ describe("markControls", () => {
         if (digit(max, step)?.type === "focus_mark") expect(c.box, `out of ${max}`).toBe(true);
       }
     }
+  });
+});
+
+describe("clampSchemePage", () => {
+  it("keeps the page within the PDF, page 1 when none is set", () => {
+    expect(clampSchemePage(null, 6)).toBe(1);
+    expect(clampSchemePage(3, 6)).toBe(3);
+    expect(clampSchemePage(9, 6)).toBe(6);
+    expect(clampSchemePage(0, 6)).toBe(1);
+    expect(clampSchemePage(4, 0)).toBe(4);
+  });
+});
+
+describe("the scheme key", () => {
+  it("M opens or closes the mark scheme, not while typing", () => {
+    const k = { ctrl: false, meta: false, shift: false, alt: false, typing: false };
+    expect(keyAction({ ...k, key: "m" }, { max: 5, step: 1 })).toEqual({ type: "scheme" });
+    expect(keyAction({ ...k, key: "M" }, { max: 5, step: 1 })).toEqual({ type: "scheme" });
+    expect(keyAction({ ...k, key: "m", typing: true }, { max: 5, step: 1 })).toBeNull();
   });
 });
