@@ -1,8 +1,7 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { homeFor } from "@stem/shared";
-import { Frame } from "@/components/bookings/Frame";
+import { FamilyShell } from "@/components/family/FamilyShell";
 import { FamilyResults } from "@/components/results/FamilyResults";
 import { parseMyResults } from "@/lib/results-family";
 import { createClient, getSessionProfile } from "@/lib/supabase/server";
@@ -18,17 +17,13 @@ async function Content() {
   const list = error ? null : parseMyResults(data);
 
   return (
-    <Frame signedIn>
-      <Link href={homeFor(me.role, me.status, "web-staff")} className="text-sm text-blue-700 hover:underline">Back to my account</Link>
-      <h1 className="mt-3 text-2xl font-semibold">Results</h1>
-      <div className="mt-6">
-        {list ? (
-          <FamilyResults rows={list.results} parent={me.role === "parent"} />
-        ) : (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Your results could not be loaded. Please try again.</p>
-        )}
-      </div>
-    </Frame>
+    <FamilyShell me={me} role={me.role} title="Results">
+      {list ? (
+        <FamilyResults rows={list.results} parent={me.role === "parent"} />
+      ) : (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Your results could not be loaded. Please try again.</p>
+      )}
+    </FamilyShell>
   );
 }
 

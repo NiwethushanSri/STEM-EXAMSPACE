@@ -348,7 +348,8 @@ export function AppShell({
   children,
 }: {
   role: keyof typeof roleNav;
-  title: string;
+  /** The page heading. Leave it out only when the page draws its own h1 (a result names its exam). */
+  title?: string;
   /** The signed-in marker leads a subject: their menu shows Review under Marking (also when the area's layout says so). */
   lead?: boolean;
   children: ReactNode;
@@ -455,7 +456,7 @@ export function AppShell({
             </div>
           )}
           <main className="flex-1 px-4 pb-10 pt-6 sm:px-6 lg:px-8">
-            <h1 className="mb-6 text-[22px] font-bold leading-tight tracking-[-0.01em] text-[#10224f] sm:text-[24px]">{title}</h1>
+            {title && <h1 className="mb-6 text-[22px] font-bold leading-tight tracking-[-0.01em] text-[#10224f] sm:text-[24px]">{title}</h1>}
             {children}
           </main>
         </div>

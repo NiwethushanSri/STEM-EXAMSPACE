@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { homeFor } from "@stem/shared";
-import { Frame } from "@/components/bookings/Frame";
+import { FamilyShell } from "@/components/family/FamilyShell";
 import { ResultDetail, type ScriptForPage } from "@/components/results/ResultDetail";
 import { parseMyResult, parseScript } from "@/lib/results-family";
 import { createClient, getSessionProfile } from "@/lib/supabase/server";
@@ -31,7 +31,7 @@ async function Content({ params }: { params: Promise<{ bookingId: string }> }) {
   }
 
   return (
-    <Frame signedIn>
+    <FamilyShell me={me} role={me.role} title={got.ok ? undefined : "Result"}>
       <Link href="/account/results" className="text-sm text-blue-700 hover:underline">All results</Link>
       <div className="mt-4">
         {got.ok ? (
@@ -40,7 +40,7 @@ async function Content({ params }: { params: Promise<{ bookingId: string }> }) {
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">These results could not be loaded. Please try again.</p>
         )}
       </div>
-    </Frame>
+    </FamilyShell>
   );
 }
 
