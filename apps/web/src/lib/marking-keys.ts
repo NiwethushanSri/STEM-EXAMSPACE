@@ -17,7 +17,8 @@ export type Action =
   | { type: "fit_width" }
   | { type: "undo" }
   | { type: "redo" }
-  | { type: "delete" };
+  | { type: "delete" }
+  | { type: "scheme" };
 
 const TOOL_KEYS: Record<string, KeyTool> = {
   v: "select", t: "tick", x: "cross", p: "pen", h: "highlight", c: "text", r: "ruler", e: "eraser", b: "BOD", f: "ECF", s: "SEEN",
@@ -51,6 +52,7 @@ export function keyAction(
   if (/^[0-9]$/.test(e.key)) return ctx.max <= 9 ? { type: "mark", value: Number(e.key) } : { type: "focus_mark" };
   if (e.key === ".") return ctx.step === 0.5 ? { type: "half" } : null;
   if (lower === "n") return { type: "nr" };
+  if (lower === "m") return { type: "scheme" };
   const tool = TOOL_KEYS[lower];
   if (tool) return { type: "tool", tool };
   return NAMED[e.key] ?? null;
