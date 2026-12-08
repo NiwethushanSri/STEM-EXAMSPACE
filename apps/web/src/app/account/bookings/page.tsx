@@ -3,9 +3,9 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { homeFor } from "@stem/shared";
 import { CancelButton } from "@/components/bookings/CancelButton";
-import { Frame } from "@/components/bookings/Frame";
 import { STATUS_LABEL, STATUS_TONE, type BookingStatus } from "@/components/bookings/status";
 import { Badge } from "@/components/AppShell";
+import { FamilyShell } from "@/components/family/FamilyShell";
 import { BookingPaper } from "@/components/papers/BookingPaper";
 import { SittingPanel } from "@/components/scripts/SittingPanel";
 import { PAPER_TEXT } from "@/lib/paper-state";
@@ -109,16 +109,14 @@ async function Content({ searchParams }: { searchParams: Promise<{ booked?: stri
   };
 
   return (
-    <Frame signedIn>
-      <Link href="/account/home" className="text-sm text-blue-700 hover:underline">Back to my account</Link>
-      <h1 className="mt-3 text-2xl font-semibold">My bookings</h1>
+    <FamilyShell me={me} role={me.role} title="My bookings">
       {booked && (
-        <p role="status" className="mt-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">Booking saved.</p>
+        <p role="status" className="mb-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">Booking saved.</p>
       )}
       {error && (
-        <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Your bookings could not be loaded. Please try again.</p>
+        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Your bookings could not be loaded. Please try again.</p>
       )}
-      <h2 className="mb-2 mt-6 font-semibold">Upcoming</h2>
+      <h2 className="mb-2 font-semibold">Upcoming</h2>
       {upcoming.length === 0 ? (
         <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500">
           No upcoming bookings. <Link href="/exams" className="text-blue-700 underline">See the timetable</Link>.
@@ -132,7 +130,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ booked?: stri
       ) : (
         <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">{past.map(renderRow)}</ul>
       )}
-    </Frame>
+    </FamilyShell>
   );
 }
 
