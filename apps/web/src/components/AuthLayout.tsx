@@ -7,11 +7,14 @@ export function AuthLayout({
   subtitle,
   children,
   footer,
+  below,
 }: {
   title: string;
   subtitle: string;
   children: ReactNode;
   footer: ReactNode;
+  /** Optional content under the footer, at the card's width. */
+  below?: ReactNode;
 }) {
   return (
     <div className="min-h-screen bg-slate-50 lg:grid lg:grid-cols-2">
@@ -44,6 +47,7 @@ export function AuthLayout({
           <div className="mt-6">{children}</div>
         </div>
         <div className="mt-6 text-sm text-slate-600">{footer}</div>
+        {below && <div className="mt-8 w-full max-w-md">{below}</div>}
       </main>
     </div>
   );

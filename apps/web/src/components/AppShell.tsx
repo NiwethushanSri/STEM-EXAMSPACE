@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Logo } from "@/components/Logo";
 import { icons, type IconName } from "@/components/ShellIcons";
@@ -100,7 +100,7 @@ const roleNav: Record<string, RoleMenu> = {
         items: [
           { href: "/owner/accounts", label: "Accounts", icon: "users" },
           { href: "/owner/staff", label: "Staff", icon: "shield" },
-          { href: "/admin/finance", label: "Finance", icon: "pound" },
+          { href: "/admin/finance", label: "Finance", icon: "bank" },
         ],
       },
     ],
@@ -142,7 +142,6 @@ const roleNav: Record<string, RoleMenu> = {
           { href: "/admin/venues", label: "Venues", icon: "pin" },
           { href: "/admin/bookings", label: "Bookings & payments", icon: "ticket" },
           { href: "/admin/papers", label: "Paper allocation", icon: "file" },
-          { href: "/admin/papers/upload", label: "Upload papers", icon: "upload" },
         ],
       },
       {
@@ -166,7 +165,7 @@ const roleNav: Record<string, RoleMenu> = {
         journey: "centre",
         items: [
           { href: "/admin/accounts", label: "Accounts", icon: "users" },
-          { href: "/admin/finance", label: "Finance", icon: "pound" },
+          { href: "/admin/finance", label: "Finance", icon: "bank" },
           { href: "/admin/notices", label: "Notices", icon: "megaphone" },
           { href: "/admin/audit", label: "Audit log", icon: "history" },
         ],
@@ -199,6 +198,50 @@ function currentHref(pathname: string, groups: Group[]): string | null {
   return best;
 }
 
+/** The desktop menu is a slim icon rail unless the user opens it out; the choice is kept in this browser. */
+const MENU_KEY = "stem-shell-menu";
+const menuListeners = new Set<() => void>();
+let menuChoice: boolean | null = null; // this visit's choice, for when the browser refuses storage
+
+function menuIsOpen(): boolean {
+  if (menuChoice !== null) return menuChoice;
+  try {
+    return localStorage.getItem(MENU_KEY) === "open";
+  } catch {
+    return false;
+  }
+}
+function subscribeMenu(listener: () => void) {
+  const fromOtherTab = (e: StorageEvent) => {
+    if (e.key !== MENU_KEY) return;
+    menuChoice = null;
+    listener();
+  };
+  menuListeners.add(listener);
+  window.addEventListener("storage", fromOtherTab);
+  return () => {
+    menuListeners.delete(listener);
+    window.removeEventListener("storage", fromOtherTab);
+  };
+}
+function setMenuOpen(open: boolean) {
+  menuChoice = open;
+  try {
+    localStorage.setItem(MENU_KEY, open ? "open" : "slim");
+  } catch {
+    // Storage blocked (private window): the choice lasts for this visit.
+  }
+  menuListeners.forEach((l) => l());
+}
+
+/** A name tip beside a rail icon: where to draw it, in the window's coordinates. */
+type Tip = { label: string; top: number; left: number };
+function tipFor(el: HTMLElement, label: string): Tip {
+  const item = el.getBoundingClientRect();
+  const rail = el.closest("aside")?.getBoundingClientRect();
+  return { label, top: item.top + item.height / 2, left: (rail?.right ?? item.right) + 8 };
+}
+
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
@@ -227,18 +270,37 @@ function SignOut() {
   );
 }
 
-function Menu({ groups, current, onNavigate }: { groups: Group[]; current: string | null; onNavigate?: () => void }) {
+/** The role's menu. `slim` draws it as the icon rail: names stay for screen readers and show as a tip on hover or
+ * keyboard focus. Icons and journey dots sit on the rail's centre line in both widths, so opening it out only adds the
+ * names beside them. */
+function Menu({
+  groups,
+  current,
+  slim = false,
+  idPrefix,
+  onNavigate,
+  onTip,
+}: {
+  groups: Group[];
+  current: string | null;
+  slim?: boolean;
+  /** Keeps the group label ids unique when the rail and the phone menu are both on the page. */
+  idPrefix: string;
+  onNavigate?: () => void;
+  onTip?: (tip: Tip | null) => void;
+}) {
+  const tip = slim ? onTip : undefined;
   return (
     <nav aria-label="Main" className="flex flex-col px-3 pb-4 pt-3">
       {groups.map((group, gi) => {
         const journey = group.journey ? JOURNEY[group.journey] : null;
-        const labelId = journey ? `menu-${group.journey}` : undefined;
+        const labelId = journey ? `${idPrefix}-${group.journey}` : undefined;
         return (
           <div key={gi} role={journey ? "group" : undefined} aria-labelledby={labelId} className={gi > 0 && journey ? "mt-3" : ""}>
             {journey && (
-              <p id={labelId} className="mb-1 flex items-center gap-2 px-3 text-[12px] font-semibold text-[#5a6382]">
-                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${journey.dot}`} />
-                {journey.label}
+              <p id={labelId} className={`mb-1 flex items-center gap-2 px-5 text-[12px] font-semibold text-[#5a6382] ${slim ? "py-1" : ""}`}>
+                <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${journey.dot}`} />
+                <span className={slim ? "sr-only" : "app-shell-label truncate whitespace-nowrap"}>{journey.label}</span>
               </p>
             )}
             <ul className="flex flex-col gap-0.5">
@@ -249,14 +311,21 @@ function Menu({ groups, current, onNavigate }: { groups: Group[]; current: strin
                   <li key={item.href}>
                     <Link
                       href={item.href}
-                      onClick={onNavigate}
+                      onClick={() => {
+                        tip?.(null);
+                        onNavigate?.();
+                      }}
+                      onPointerEnter={tip && ((e) => e.pointerType === "mouse" && tip(tipFor(e.currentTarget, item.label)))}
+                      onPointerLeave={tip && (() => tip(null))}
+                      onFocus={tip && ((e) => e.currentTarget.matches(":focus-visible") && tip(tipFor(e.currentTarget, item.label)))}
+                      onBlur={tip && (() => tip(null))}
                       aria-current={active ? "page" : undefined}
-                      className={`flex min-h-9 items-center gap-3 rounded-full px-3 text-[14px] transition-colors duration-150 [@media(pointer:coarse)]:min-h-11 ${
+                      className={`flex min-h-9 items-center gap-3 rounded-full px-3.5 text-[14px] transition-colors duration-150 [@media(pointer:coarse)]:min-h-11 ${
                         active ? "bg-[#eaf1fb] font-semibold text-[#17508d]" : "font-medium text-[#2b3550] hover:bg-[#f1f4f9] hover:text-[#10224f]"
                       }`}
                     >
                       <Icon className={`h-5 w-5 shrink-0 ${active ? "text-[#1f64ae]" : "text-[#5a6382]"}`} />
-                      <span className="min-w-0 truncate">{item.label}</span>
+                      <span className={slim ? "sr-only" : "app-shell-label min-w-0 truncate whitespace-nowrap"}>{item.label}</span>
                     </Link>
                   </li>
                 );
@@ -290,7 +359,8 @@ export function AppShell({
   children,
 }: {
   role: keyof typeof roleNav;
-  title: string;
+  /** The page heading. Leave it out only when the page draws its own h1 (a result names its exam). */
+  title?: string;
   /** The signed-in marker leads a subject: their menu shows Review under Marking (also when the area's layout says so). */
   lead?: boolean;
   children: ReactNode;
@@ -302,6 +372,10 @@ export function AppShell({
   const current = currentHref(pathname, groups);
   const home = groups[0]?.items[0]?.href ?? "/";
   const drawer = useRef<HTMLDialogElement>(null);
+  const rail = useRef<HTMLElement>(null);
+  // Slim on the server and on first paint; a saved "open" applies straight after.
+  const open = useSyncExternalStore(subscribeMenu, menuIsOpen, () => false);
+  const [tip, setTip] = useState<Tip | null>(null);
   const MenuIcon = icons.menu;
   const CloseIcon = icons.close;
 
@@ -310,14 +384,31 @@ export function AppShell({
     drawer.current?.close();
   }, [pathname]);
 
+  function toggleRail() {
+    // The width eases only when the user asks for it, never when a saved choice is restored on load.
+    rail.current?.setAttribute("data-animate", "");
+    setTip(null);
+    setMenuOpen(!open);
+  }
+
   return (
     <div className="app-shell min-h-screen bg-[#f4f6fb] text-[#2b3550]">
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-[#10224f] px-2 text-white shadow-[0_1px_0_rgb(255_255_255/0.06),0_2px_8px_-2px_rgb(4_12_33/0.4)] sm:gap-3 sm:px-4">
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-[#10224f] px-2 text-white shadow-[0_1px_0_rgb(255_255_255/0.06),0_2px_8px_-2px_rgb(4_12_33/0.4)] sm:gap-3 sm:px-4 lg:pl-3.5">
         <button
           type="button"
           aria-label="Open menu"
           onClick={() => drawer.current?.showModal()}
           className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-white transition-colors duration-150 hover:bg-white/10 lg:hidden"
+        >
+          <MenuIcon className="h-6 w-6" />
+        </button>
+        <button
+          type="button"
+          aria-label="Main menu"
+          aria-expanded={open}
+          aria-controls="app-shell-rail"
+          onClick={toggleRail}
+          className="hidden h-11 w-11 shrink-0 place-items-center rounded-full text-white transition-colors duration-150 hover:bg-white/10 lg:grid"
         >
           <MenuIcon className="h-6 w-6" />
         </button>
@@ -348,9 +439,26 @@ export function AppShell({
       </header>
 
       <div className="flex">
-        <aside className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-[264px] shrink-0 flex-col overflow-y-auto border-r border-[#e3e6ec] bg-white lg:flex">
-          <Menu groups={groups} current={current} />
+        <aside
+          ref={rail}
+          id="app-shell-rail"
+          onScroll={() => setTip(null)}
+          className={`app-shell-rail sticky top-14 hidden h-[calc(100dvh-3.5rem)] shrink-0 flex-col overflow-y-auto overflow-x-hidden border-r border-[#e3e6ec] bg-white lg:flex ${
+            open ? "w-[264px]" : "w-[72px] [scrollbar-width:none]"
+          }`}
+        >
+          <Menu groups={groups} current={current} slim={!open} idPrefix="rail" onTip={setTip} />
         </aside>
+        {!open && tip && (
+          <span
+            key={tip.label}
+            aria-hidden="true"
+            style={{ top: tip.top, left: tip.left }}
+            className="app-shell-tip pointer-events-none fixed z-40 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-[#10224f] px-2.5 py-1.5 text-[12.5px] font-semibold text-white shadow-[0_4px_14px_-2px_rgb(4_12_33/0.35)] lg:block"
+          >
+            {tip.label}
+          </span>
+        )}
 
         <div className="flex min-w-0 flex-1 flex-col">
           {isPreviewPath(pathname) && (
@@ -359,7 +467,7 @@ export function AppShell({
             </div>
           )}
           <main className="flex-1 px-4 pb-10 pt-6 sm:px-6 lg:px-8">
-            <h1 className="mb-6 text-[22px] font-bold leading-tight tracking-[-0.01em] text-[#10224f] sm:text-[24px]">{title}</h1>
+            {title && <h1 className="mb-6 text-[22px] font-bold leading-tight tracking-[-0.01em] text-[#10224f] sm:text-[24px]">{title}</h1>}
             {children}
           </main>
         </div>
@@ -386,7 +494,7 @@ export function AppShell({
             </button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <Menu groups={groups} current={current} onNavigate={() => drawer.current?.close()} />
+            <Menu groups={groups} current={current} idPrefix="drawer" onNavigate={() => drawer.current?.close()} />
           </div>
           {user && (
             <div className="border-t border-[#e3e6ec] px-4 py-4">

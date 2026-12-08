@@ -83,8 +83,36 @@ body {
     transform: translateX(0);
   }
 }
+/* The desktop rail opens out from icons to icons and names: the width eases (only when the user toggles it, which
+   sets data-animate) and the names fade in once there is room for them. */
+.app-shell-rail[data-animate] {
+  transition: width 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+.app-shell-rail[data-animate] .app-shell-label {
+  animation: app-shell-label-in 160ms ease-out 70ms both;
+}
+@keyframes app-shell-label-in {
+  from {
+    opacity: 0;
+  }
+}
+/* The name tip beside a rail icon. */
+.app-shell-tip {
+  animation: app-shell-tip-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes app-shell-tip-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .app-shell-drawer[open] {
+  .app-shell-drawer[open],
+  .app-shell-rail[data-animate] .app-shell-label,
+  .app-shell-tip {
     animation: none;
+  }
+  .app-shell-rail[data-animate] {
+    transition: none;
   }
 }

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, useSyncExternalStore, type FormEvent } from "react";
 import { homeFor, indexLogin, messageFor } from "@stem/shared";
 import { AuthLayout, inputClass, labelClass } from "@/components/AuthLayout";
+import { ParentIcon, StudentIcon, TutorIcon } from "@/components/home/Icons";
 import { createClient } from "@/lib/supabase/client";
 import { safeNext } from "@/lib/safe-path";
 
@@ -141,11 +142,42 @@ function LoginForm() {
   );
 }
 
+// Everyone signs in with the one form above; this says which email or number each person uses.
+const WHO_SIGNS_IN = [
+  { title: "Students", text: "Your email, or your index number.", tone: "bg-sky-50 text-sky-700", Icon: StudentIcon },
+  { title: "Parents", text: "The email you gave when you registered your child.", tone: "bg-amber-50 text-amber-700", Icon: ParentIcon },
+  { title: "Tutors and staff", text: "The email your invitation was sent to.", tone: "bg-emerald-50 text-emerald-700", Icon: TutorIcon },
+];
+
+function SignInGuide() {
+  return (
+    <section aria-labelledby="who-signs-in">
+      <h2 id="who-signs-in" className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+        One sign-in for everyone
+      </h2>
+      <ul className="mt-3 divide-y divide-slate-200 rounded-2xl bg-white/70 ring-1 ring-slate-200">
+        {WHO_SIGNS_IN.map(({ title, text, tone, Icon }) => (
+          <li key={title} className="flex items-center gap-3 px-4 py-3">
+            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tone}`}>
+              <Icon className="h-5 w-5" />
+            </span>
+            <p className="text-sm">
+              <span className="block font-semibold text-slate-800">{title}</span>
+              <span className="block text-slate-500">{text}</span>
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function LoginPage() {
   return (
     <AuthLayout
       title="Welcome back"
       subtitle="Sign in with your email, or your index number if you are a student."
+      below={<SignInGuide />}
       footer={
         <>
           New student?{" "}
