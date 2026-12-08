@@ -28,6 +28,8 @@ export type DraftQuestion = {
   optionGroupKey: string | null;
   guidance: string;
   alternatives: string;
+  /** The page of the mark scheme PDF where this question's scheme starts; null when not given. */
+  schemePage: number | null;
   points: DraftPoint[];
 };
 export type DraftGroup = { key: string; label: string };
@@ -48,6 +50,8 @@ export const POINT_LABEL_MAX = 12;
 export const POINT_TEXT_MAX = 500;
 export const GUIDANCE_MAX = 4000;
 export const ALTERNATIVES_MAX = 2000;
+/** The highest mark scheme page a question can point to (the database says the same). */
+export const SCHEME_PAGE_MAX = 500;
 /** The mark scheme PDF is at most 20 MB (the bucket and mark_scheme_file_begin say the same). */
 export const MARK_SCHEME_MAX_BYTES = 20 * 1024 * 1024;
 
@@ -171,6 +175,9 @@ export function validateStructure(
     }
     if (q.guidance.trim().length > GUIDANCE_MAX) add(q.key, `Guidance can be at most ${GUIDANCE_MAX} characters.`);
     if (q.alternatives.trim().length > ALTERNATIVES_MAX) add(q.key, `Acceptable alternatives can be at most ${ALTERNATIVES_MAX} characters.`);
+    if (q.schemePage !== null && (!Number.isInteger(q.schemePage) || q.schemePage < 1 || q.schemePage > SCHEME_PAGE_MAX)) {
+      add(q.key, `The mark scheme page is a whole number from 1 to ${SCHEME_PAGE_MAX}.`);
+    }
   });
 
   d.groups.forEach((g, i) => {
@@ -235,7 +242,7 @@ function nextLabel(d: StructureDraft, parentKey: string | null): string {
 function blank(key: string, parentKey: string | null, label: string, pages: number[]): DraftQuestion {
   return {
     id: null, key, parentKey, label, maxMark: null, markStep: 1, levels: false, pages, areas: [], groupKey: null,
-    optionGroupKey: null, guidance: "", alternatives: "", points: [],
+    optionGroupKey: null, guidance: "", alternatives: "", schemePage: null, points: [],
   };
 }
 
@@ -249,7 +256,13 @@ export function addPart(d: StructureDraft, parentKey: string): StructureDraft {
   const parent = byKey(d, parentKey);
   if (!parent) return d;
   const first = !hasParts(d, parentKey);
-  const part = { ...blank(newKey(), parentKey, nextLabel(d, parentKey), [...parent.pages]), markStep: parent.markStep, maxMark: first ? parent.maxMark : null };
+  const part = {
+    ...blank(newKey(), parentKey, nextLabel(d, parentKey), [...parent.pages]),
+    markStep: parent.markStep,
+    maxMark: first ? parent.maxMark : null,
+    // A part's scheme is usually on its question's scheme page.
+    schemePage: parent.schemePage,
+  };
   const questions = d.questions.map((q) => (q.key === parentKey ? { ...q, maxMark: null } : q));
   return { ...d, questions: inPaperOrder([...questions, part]) };
 }
@@ -351,6 +364,7 @@ export function draftFromServer(raw: unknown): StructureView | null {
       optionGroupKey: str(q.option_group_id),
       guidance: str(q.guidance) ?? "",
       alternatives: str(q.alternatives) ?? "",
+      schemePage: num(q.scheme_page),
       points: arr(q.points).flatMap((p) => {
         const o = obj(p);
         const marks = num(o?.marks);
@@ -389,6 +403,7 @@ export type StructurePayload = {
     option_group_key: string | null;
     guidance: string | null;
     alternatives: string | null;
+    scheme_page: number | null;
     points: { label: string | null; marks: number; marks_to: number | null; text: string }[];
   }[];
 };
@@ -413,6 +428,7 @@ export function toPayload(d: StructureDraft): StructurePayload {
       option_group_key: q.parentKey === null ? q.optionGroupKey : null,
       guidance: blankToNull(q.guidance),
       alternatives: blankToNull(q.alternatives),
+      scheme_page: q.schemePage,
       points: q.points.map((p) => ({ label: p.label?.trim() ? p.label.trim() : null, marks: p.marks, marks_to: p.marksTo, text: p.text.trim() })),
     })),
   };

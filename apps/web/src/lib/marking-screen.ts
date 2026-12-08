@@ -28,6 +28,9 @@ export type ScreenQuestion = {
   optionGroupId: string | null;
   guidance: string;
   alternatives: string;
+  /** The page of the mark scheme PDF the Scheme panel opens at: the question's own, else its nearest question's above
+   * it (a part without a page of its own is on its question's page); null when none is given. */
+  schemePage: number | null;
   points: ScreenPoint[];
 };
 /** A page of the piece. Its picture's path is never sent (3B): hasPicture says it has a marking picture, whose link the
@@ -65,6 +68,13 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 const KINDS = new Set<string>(ANNOTATION_KINDS);
 const isPoint = (p: unknown): p is [number, number] => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === "number" && Number.isFinite(n));
 
+/** The scheme page to show: the question's page within the PDF's pages (the last page when it is past the end), page 1
+ * when the question has none. Before the PDF's page count is known (0), the question's page as it is. */
+export function clampSchemePage(page: number | null, pageCount: number): number {
+  const wanted = page !== null && Number.isInteger(page) && page >= 1 ? page : 1;
+  return pageCount > 0 ? Math.min(wanted, pageCount) : wanted;
+}
+
 /** The questions of a structure as marking_unit_open and marking_review_open give them (structure.questions), with
  * full labels ("2(b)(i)") and which of them carry marks. A row without an id or a label is left out. */
 export function parseQuestions(raw: unknown): ScreenQuestion[] {
@@ -82,6 +92,19 @@ export function parseQuestions(raw: unknown): ScreenQuestion[] {
     }
     return { label: chain[0] + chain.slice(1).map((l) => `(${l})`).join(""), depth: chain.length - 1 };
   };
+  const ownPage = (q: Obj): number | null => {
+    const n = num(q.scheme_page);
+    return n !== null && Number.isInteger(n) && n >= 1 ? n : null;
+  };
+  const schemePage = (q: Obj): number | null => {
+    const seen = new Set<string>();
+    for (let cur: Obj | undefined = q; cur && !seen.has(cur.id as string); cur = str(cur.parent_id) ? byId.get(cur.parent_id as string) : undefined) {
+      seen.add(cur.id as string);
+      const n = ownPage(cur);
+      if (n !== null) return n;
+    }
+    return null;
+  };
   return rows.map((q) => {
     const { label, depth } = fullLabel(q);
     const pages = Array.isArray(q.pages) ? q.pages.filter((p): p is number => typeof p === "number" && Number.isInteger(p)) : [];
@@ -98,6 +121,7 @@ export function parseQuestions(raw: unknown): ScreenQuestion[] {
       optionGroupId: str(q.option_group_id),
       guidance: str(q.guidance) ?? "",
       alternatives: str(q.alternatives) ?? "",
+      schemePage: schemePage(q),
       points: list(q.points).flatMap((p) => {
         const id = str(p.id);
         const marks = num(p.marks);
