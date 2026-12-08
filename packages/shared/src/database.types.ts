@@ -391,14 +391,14 @@ isOneToOne: false
                   ]
                 },"exam_questions": {
                   Row: {
-                    "alternatives": string | null,"areas": NonNullable<Json>,"created_at": string,"exam_id": string,"group_id": string | null,"guidance": string | null,"id": string,"label": string,"levels": boolean,"mark_step": number,"max_mark": number | null,"option_group_id": string | null,"pages": (number)[],"parent_id": string | null,"position": number,"updated_at": string
+                    "alternatives": string | null,"areas": NonNullable<Json>,"created_at": string,"exam_id": string,"group_id": string | null,"guidance": string | null,"id": string,"label": string,"levels": boolean,"mark_step": number,"max_mark": number | null,"option_group_id": string | null,"pages": (number)[],"parent_id": string | null,"position": number,"scheme_page": number | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "alternatives"?: string | null,"areas"?: NonNullable<Json>,"created_at"?: string,"exam_id": string,"group_id"?: string | null,"guidance"?: string | null,"id"?: string,"label": string,"levels"?: boolean,"mark_step"?: number,"max_mark"?: number | null,"option_group_id"?: string | null,"pages"?: (number)[],"parent_id"?: string | null,"position": number,"updated_at"?: string
+                    "alternatives"?: string | null,"areas"?: NonNullable<Json>,"created_at"?: string,"exam_id": string,"group_id"?: string | null,"guidance"?: string | null,"id"?: string,"label": string,"levels"?: boolean,"mark_step"?: number,"max_mark"?: number | null,"option_group_id"?: string | null,"pages"?: (number)[],"parent_id"?: string | null,"position": number,"scheme_page"?: number | null,"updated_at"?: string
                   }
                   Update: {
-                    "alternatives"?: string | null,"areas"?: NonNullable<Json>,"created_at"?: string,"exam_id"?: string,"group_id"?: string | null,"guidance"?: string | null,"id"?: string,"label"?: string,"levels"?: boolean,"mark_step"?: number,"max_mark"?: number | null,"option_group_id"?: string | null,"pages"?: (number)[],"parent_id"?: string | null,"position"?: number,"updated_at"?: string
+                    "alternatives"?: string | null,"areas"?: NonNullable<Json>,"created_at"?: string,"exam_id"?: string,"group_id"?: string | null,"guidance"?: string | null,"id"?: string,"label"?: string,"levels"?: boolean,"mark_step"?: number,"max_mark"?: number | null,"option_group_id"?: string | null,"pages"?: (number)[],"parent_id"?: string | null,"position"?: number,"scheme_page"?: number | null,"updated_at"?: string
                   }
                   Relationships: [
                     {

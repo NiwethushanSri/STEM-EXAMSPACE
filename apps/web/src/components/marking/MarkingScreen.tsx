@@ -9,6 +9,7 @@ import { FeedbackPanel } from "@/components/marking/FeedbackPanel";
 import { MarkPanel, focusMarkBox } from "@/components/marking/MarkPanel";
 import { PageCanvas } from "@/components/marking/PageCanvas";
 import { QuestionList } from "@/components/marking/QuestionList";
+import { SCHEME_BUTTON_ID, SchemeDrawer } from "@/components/marking/SchemeDrawer";
 import { FOCUS, type ScreenTool } from "@/components/marking/ToolBar";
 import { reasonProblem } from "@/lib/exception-queue";
 import { keyAction, type Action } from "@/lib/marking-keys";
@@ -294,6 +295,19 @@ function Desk({ piece, active, onReload, refusedPages }: { piece: OpenedPiece; a
   );
   const [notice, setNotice] = useState<string | null>(null);
   const [schemeMessage, setSchemeMessage] = useState<string | null>(null);
+  const [schemeOpen, setSchemeOpen] = useState(false);
+  // The scheme panel: M or the Scheme button opens and closes it; Close and Escape close it, and focus goes back to the
+  // button.
+  const closeScheme = () => {
+    setSchemeOpen(false);
+    document.getElementById(SCHEME_BUTTON_ID)?.focus();
+  };
+  const toggleScheme = () => {
+    if (!piece.markSchemePath) return;
+    setSchemeMessage(null);
+    if (schemeOpen) closeScheme();
+    else setSchemeOpen(true);
+  };
   /** The pictures' links, whether each failed and how often it was tried: all by page id. */
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [failed, setFailed] = useState<Record<string, boolean>>({});
@@ -555,6 +569,8 @@ function Desk({ piece, active, onReload, refusedPages }: { piece: OpenedPiece; a
         return onRedo();
       case "delete":
         return deleteSelected();
+      case "scheme":
+        return toggleScheme();
     }
   };
 
@@ -567,6 +583,12 @@ function Desk({ piece, active, onReload, refusedPages }: { piece: OpenedPiece; a
         e.preventDefault();
         closeList();
       }
+      return;
+    }
+    // Escape closes the scheme panel (from anywhere on the screen).
+    if (schemeOpen && e.key === "Escape") {
+      e.preventDefault();
+      closeScheme();
       return;
     }
     // While Submit runs nothing changes, and the keys do nothing.
@@ -912,6 +934,17 @@ function Desk({ piece, active, onReload, refusedPages }: { piece: OpenedPiece; a
               cover={coverBody}
             />
           </main>
+          {piece.markSchemePath && (
+            <SchemeDrawer
+              path={piece.markSchemePath}
+              open={schemeOpen}
+              questionLabel={current?.label ?? null}
+              schemePage={current?.schemePage ?? null}
+              linkSeconds={MARKING_URL_SECONDS}
+              onClose={closeScheme}
+              onOpenInTab={() => void openScheme()}
+            />
+          )}
           <aside className="w-[300px] shrink-0 border-l border-slate-200 bg-white min-[1200px]:w-[340px]">
             <MarkPanel
               question={current}
@@ -920,7 +953,8 @@ function Desk({ piece, active, onReload, refusedPages }: { piece: OpenedPiece; a
               disabled={stopped}
               note={model.note}
               onNote={(text) => apply([{ op: "note", text }])}
-              onOpenScheme={piece.markSchemePath ? () => void openScheme() : null}
+              onOpenScheme={piece.markSchemePath ? toggleScheme : null}
+              schemeOpen={schemeOpen}
               schemeMessage={schemeMessage}
             />
           </aside>
