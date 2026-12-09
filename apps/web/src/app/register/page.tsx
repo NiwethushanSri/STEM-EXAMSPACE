@@ -268,7 +268,14 @@ export default function RegisterPage() {
                 aria-invalid={consentError ? true : undefined}
                 aria-describedby={consentError ? "consent-error" : undefined}
               />
-              <span>I confirm these details are correct, and that the parent or guardian named above agrees to this registration.</span>
+              <span>
+                I confirm these details are correct, and that the parent or guardian named above agrees to this registration
+                and to the{" "}
+                <Link href="/terms" target="_blank" className={s.inlineLink}>
+                  terms of use
+                </Link>
+                .
+              </span>
             </label>
             {consentError ? (
               <span id="consent-error" className={s.error}>
@@ -329,7 +336,11 @@ export default function RegisterPage() {
             </ul>
           </div>
           <p id="privacy-note" className={s.privacy}>
-            We use these details only to run exams and to share bookings and results with the student and their parent or guardian.
+            We use these details only to run exams and to share bookings and results with the student and their parent or guardian.{" "}
+            <Link href="/privacy" target="_blank" className={s.inlineLink}>
+              Read our privacy notice
+            </Link>
+            .
           </p>
         </aside>
       </div>

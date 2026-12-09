@@ -140,7 +140,13 @@ export function Footer() {
             </ul>
           </div>
         </div>
-        <p className={s.footerNote}>© 2026 Stem Examspace. All times on this site are UK time.</p>
+        <div className={s.footerNote}>
+          <p>© 2026 Stem Examspace. All times on this site are UK time.</p>
+          <nav aria-label="Policies" className={s.footerPolicies}>
+            <Link href="/privacy">Privacy notice</Link>
+            <Link href="/terms">Terms of use</Link>
+          </nav>
+        </div>
       </div>
     </footer>
   );

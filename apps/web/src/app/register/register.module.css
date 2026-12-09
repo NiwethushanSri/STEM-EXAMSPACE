@@ -373,6 +373,14 @@
   font-size: 14px;
 }
 
+/* A link inside a sentence: the consent line and the privacy note. */
+.inlineLink {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* Done */
 
 .done {
