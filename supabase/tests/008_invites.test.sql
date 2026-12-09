@@ -115,8 +115,10 @@ select is(public.claim_invite((select id from c where name = 'old'),
   (select token from public.pending_invites where email = 'inv.old@example.com'), 'inv.old@example.com', 'tutor'), 'refused', 'shell older than 24 hours refused');
 select is(public.claim_invite((select id from c where name = 'tutor'), gen_random_uuid(), 'inv.tutor@example.com', 'admin'), 'refused', 'already only for the same role');
 
--- Single owner.
-select throws_ok($q$update public.profiles set role = 'owner' where id = (select id from c where name = 'tutor')$q$, '23505', null, 'second owner rejected');
+-- Two owners are allowed (owner decision 9 Dec 2026, migration 20261209000001), made by the database's own roles only.
+savepoint second_owner;
+select lives_ok($q$update public.profiles set role = 'owner' where id = (select id from c where name = 'tutor')$q$, 'a second owner is allowed');
+rollback to savepoint second_owner;
 
 -- link_children_to_parent also skips non-approved statuses and inactive parents.
 insert into s select n, tests.create_user('student', 'pending') from unnest(array['g','h']) n;
