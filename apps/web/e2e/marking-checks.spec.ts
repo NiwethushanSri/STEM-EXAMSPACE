@@ -249,8 +249,9 @@ test.describe("on a computer", () => {
     expect(seeds).toContain(seed.unitId);
 
     // Review Focus 1: nothing on the screen, in the page, in what it asked for or in what it was answered tells them.
-    // (The page's data names a practice field, false for every piece but a practice one: the word is "Practice".)
-    const html = await page.content();
+    // (The page's data names a practice field, false for every piece but a practice one: the word is "Practice".
+    // The site's tagline, in the share-image text on every page, is left out: it is the same on a live script.)
+    const html = (await page.content()).replaceAll("Learn. Practice. Excel.", "");
     for (const word of [/seed/i, /check script/i, /Practice/]) expect(html).not.toMatch(word);
     expect(seed.shape.header).toBe(live.shape.header);
     expect(seed.shape.hold).toBe(live.shape.hold);
