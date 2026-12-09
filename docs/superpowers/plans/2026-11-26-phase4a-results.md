@@ -62,7 +62,7 @@ Each is a choice the design left open. The owner can override any of them.
 - Tests run on the LOCAL stack only: `npm run db:test:local`, `npm run fn:test:local`, `npm test -w @stem/web`, `npm test -w @stem/shared`. `apps/web/.env.local` points at the LIVE project: never read it, never start `next dev` with it. `npm run db:reset` and `npm run db:push` act on the LIVE project: never run them. Browser specs run against a stand-in server on port 3006 built with the local stack's URL and anon key passed explicitly (as `apps/web/e2e-local.mjs` does from `supabase/functions/.env.test.local`); never stop whatever listens on port 3005. Timing guards `analyze` their own fixture tables first and keep the 8-second API limit with headroom; they are authoritative only with at least 2 GB of memory free (Phase 3B, Ruling R31).
 - Never run `db:push`, `fn:deploy`, `vercel`, `fly deploy`, `supabase config push`, anything with `--linked` or `--remote`, or the Next.js upgrade. Never deploy or push. Memory on this computer is low: run one suite at a time; the full `e2e:local` is an owner gate unless 3 GB is free.
 - No GPL or AGPL libraries. No new paid services. No card payments (the payment gateway is built last).
-- Work on branch `phase4a-results`, one commit per task, each message ending with the `Co-Authored-By:` line for the model that wrote it.
+- Work on branch `phase4a-results`, one commit per task, with no credit line for Claude or any AI tool in any message.
 - Copy: UK English, short plain sentences. Staff pages keep the current staff look (`AppShell`, the existing Tailwind tokens; `apps/web/DESIGN.md`, `apps/web/PRODUCT.md`). Family pages use the same look as "My bookings". Examiner red and green are used only for marks on the page.
 
 ## Review Focus

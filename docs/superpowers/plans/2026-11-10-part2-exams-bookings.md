@@ -23,7 +23,7 @@
 - Teachers: drafts only, own subjects (`teacher_subjects`), cannot set price or status. Owner/admin: everything.
 - Attendance: present before `starts_at + interval '15 minutes'`, late after; only for students with a `paid` booking; closing the register (only after `starts_at`) marks the rest `absent` and sets the exam `completed`.
 - Embeds between profiles and student_details use `student_details!profile_id(...)`.
-- Tests run against the hosted dev project `jmhjahwfskhlgagaqlrz` serially; no persistent owner on dev; strict cleanup; never print keys. Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; work on `main`.
+- Tests run against the hosted dev project `jmhjahwfskhlgagaqlrz` serially; no persistent owner on dev; strict cleanup; never print keys. Commits carry no credit line for Claude or any AI tool; work on `main`.
 
 ## Review Focus
 
