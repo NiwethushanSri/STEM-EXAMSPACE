@@ -15,7 +15,7 @@
 - Row-level security on every new table; writes only through `security definer` SQL functions with `set search_path = ''` or Edge Functions; `revoke execute ... from public, anon` then explicit grants; an `audit_log` row in the same transaction as every staff change; no personal data in logs or error messages.
 - The web app never holds the service-role key. Only Edge Functions use it.
 - Every test runs against the local database (Docker), never the live project `jmhjahwfskhlgagaqlrz`. Never run `db:push`, `fn:deploy` or `vercel deploy` while executing this plan.
-- Work on branch `phase1-papers`, one commit per task, messages ending `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Work on branch `phase1-papers`, one commit per task, with no credit line for Claude or any AI tool in any message.
 - Sitting wording in every screen: "At the centre", "At home", "At the centre or at home". Enum values stay `in_person` (centre only), `online` (home only), and the new `both`.
 - Times are stored as `timestamptz` and shown in `Europe/London`.
 - Release time = start minus `release_minutes_before` (default 10, allowed 0 to 120), unless released early. Home copies can be downloaded until the scheduled end plus 2 hours.
