@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { buildLines, homeFor, isExamLevel } from "@stem/shared";
-import { Frame } from "@/components/bookings/Frame";
+import { FamilyShell } from "@/components/family/FamilyShell";
 import { NotesSection } from "@/components/progress/NotesList";
 import { ProgressLineView } from "@/components/progress/ProgressLineView";
 import { subjectNames } from "@/lib/notes";
@@ -33,10 +33,10 @@ async function Content({ params }: { params: Promise<Params> }) {
   const home = me.role === "parent" ? `/parent?child=${studentId}` : "/student";
   if (!got.ok) {
     return (
-      <Frame signedIn>
+      <FamilyShell me={me} role={me.role} title="Progress">
         <Link href={home} className="text-sm text-blue-700 hover:underline">Back to my account</Link>
         <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">This progress could not be loaded. Please try again.</p>
-      </Frame>
+      </FamilyShell>
     );
   }
 
@@ -45,7 +45,7 @@ async function Content({ params }: { params: Promise<Params> }) {
   const notes = got.data.notes.filter((n) => n.subjectId === line.subjectId && n.level === line.level);
 
   return (
-    <Frame signedIn>
+    <FamilyShell me={me} role={me.role}>
       <Link href={home} className="text-sm text-blue-700 hover:underline">Back to my account</Link>
       {me.role === "parent" && <p className="mt-3 text-slate-700">For {got.data.student.firstName || "your child"}</p>}
       <div className="mt-4">
@@ -54,7 +54,7 @@ async function Content({ params }: { params: Promise<Params> }) {
       <div className="mt-8">
         <NotesSection notes={notes} subjects={subjectNames(got.data.points)} />
       </div>
-    </Frame>
+    </FamilyShell>
   );
 }
 
