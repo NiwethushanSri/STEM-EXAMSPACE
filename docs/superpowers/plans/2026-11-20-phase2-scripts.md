@@ -17,7 +17,7 @@
 - Row-level security on every new table; writes only through `security definer` SQL functions with `set search_path = ''`; `revoke execute ... from public, anon` then explicit grants; an `audit_log` row (with `reason` where the action asks for one) in the same transaction as every staff change; no personal data in logs, job errors or exception details.
 - The web app never holds the service-role key. Only Edge Functions and the processing server use it. Functions meant for the processing server are granted to `service_role` only.
 - Every test runs against the local Supabase in Docker. Never run `db:push`, `fn:deploy`, `vercel`, `fly deploy` or `supabase config push` while executing this plan. Never use `--remote` or `--linked`.
-- Work on branch `phase2-scripts` (already created from `phase1-papers`), one commit per task, messages ending `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Work on branch `phase2-scripts` (already created from `phase1-papers`), one commit per task, with no credit line for Claude or any AI tool in any message.
 - Times are `timestamptz`, shown in `Europe/London`; the database clock decides every window. Functions with a time rule take `p_now timestamptz default null` for tests, as in 1A (`public.paper_clock`).
 - Exam finish = `starts_at + duration_minutes`. Home uploads: open from the start; on time until finish + 2 hours; late (flagged, admin decides) until finish + 24 hours; refused after that.
 - Who may upload a home script: the student or a linked parent, for a booking with sitting `home` and status `paid` or `cancel_requested`.
