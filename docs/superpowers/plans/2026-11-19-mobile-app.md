@@ -2,7 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** The first release of the Stem Examspace phone app for iPhone and Android: sign in, register, add a child, exam desk, timetable, booking and paying, bookings, offline candidate card, family tabs.
+**Goal:** The first release of the Stem Examspace phone app for iPhone and Android: sign in, register, add a child, exam desk, timetable, booking, bookings, offline candidate card, family tabs; then results and progress (Task 10), and paying on Stripe once the website has it (Task 8).
+
+**Updated 2026-12-09** to match the website as launched (spec section 9): one sign-in with its guide, the live address `www.stemexamspace.co.uk`, local testing instead of the L1 test project, card payment built last, and the new Task 10 for Phase 4A results and Phase 4B progress.
 
 **Architecture:** One Expo (React Native) app at `apps/mobile` in the existing npm-workspaces monorepo. It talks to the same Supabase project as the website with the anon key and the user's session, and calls only SQL functions and Edge Functions that already exist (plus Part 2 Task 11's payment function). Logic shared with the website moves into `@stem/shared` so both say the same thing.
 
@@ -15,7 +17,7 @@
 ## Global Constraints
 
 - Built after the 1 Dec 2026 launch; never takes time from it.
-- Students and parents only. Any staff role sees only "Staff use the website" with a link to `https://stem-examspace.vercel.app`, decided by `homeFor(role, status, "mobile")` returning `/use-desktop`.
+- Students and parents only. Any staff role sees only "Staff use the website" with a link to `https://www.stemexamspace.co.uk`, decided by `homeFor(role, status, "mobile")` returning `/use-desktop`.
 - No service-role key in the app. Only `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
 - The app never decides who can see what: every read goes through RLS, every write through an existing RPC or Edge Function.
 - QR code holds only the index number.
@@ -24,13 +26,15 @@
 - Fonts: Space Grotesk headings, IBM Plex Mono for index numbers, times, dates and countdowns, system font for body.
 - All times shown in Europe/London, whatever the phone's time zone.
 - Text follows the phone's text size; every control is at least 44 points.
-- Tabs: students Desk, Timetable, Me; parents Family, Timetable, Bookings, Me. Papers and Results tabs are not added in this plan.
-- All tests run against the separate test Supabase project (launch item L1), never the live one.
+- Tabs: students Desk, Timetable, Me; parents Family, Timetable, Bookings, Me. Task 10 adds Results for both. The Papers tab is not added in this plan.
+- Nothing a family sees says who marked a script, and the word "examiner" is never used. Notes are signed with `signature()` (for example "Mr Patel, Physics teacher").
+- Progress maths comes only from `@stem/shared` (`buildLines`, `forecast`, `lineSummary`, `topicScores`, `topicsToRevise`, `FORECAST_LABEL`, `CHART_NOTE`), never written again in the app.
+- All tests run against a local Supabase database with seed accounts (as the website's `npm run e2e:local` does), never the live one.
 - Error copy comes from `messageFor` / `bookingMessageFor` in `@stem/shared`, never written again in the app.
 
 ## Before Task 1
 
-Ruling recorded in the ledger: Tasks 1 to 7 need only what is on `main`. Task 8 (payment) needs Part 2 Task 11 merged. Task 5's home or centre choice needs Phase 1A merged; if it is not merged when Task 5 starts, Task 5 ships without the choice and the choice is added in Task 8.
+Ruling recorded in the ledger: Tasks 1 to 7, 9 and 10 need only what is on `main`. Phase 1A is merged (`20261118000047_bookings_sittings.sql`), so Task 5 includes the home or centre choice. Task 8 (payment) needs Part 2 Task 11, which the owner builds last (25 Nov); until then bookings use offline payment, as on the website. Order: Tasks 1 to 7, then 10, then 9; Task 8 when Stripe is live, followed by its Maestro flow.
 
 ## Review Focus
 
@@ -85,7 +89,7 @@ Ruling recorded in the ledger: Tasks 1 to 7 need only what is on `main`. Task 8 
   - `secureStorage` round-trips a 6 000-character value.
   - `getItem` on a missing key gives `null`.
   - The raw AsyncStorage value does not contain the plain text.
-  - `use-desktop` renders "Staff use the website" and a link to `https://stem-examspace.vercel.app`.
+  - `use-desktop` renders "Staff use the website" and a link to `https://www.stemexamspace.co.uk`.
 - [ ] **Step 2:** Run `npm test -w @stem/mobile`. Expected: FAIL.
 - [ ] **Step 3:** Scaffold with `npx create-expo-app@latest apps/mobile --template tabs`, then strip the template screens. Add the fonts, theme, storage and client. `_layout.tsx` loads the fonts and holds the splash screen until they load.
 - [ ] **Step 4:** Run `npm test -w @stem/mobile`, then `npx expo start` and open the app on the iPhone in Expo Go or a development build. Expected: tests PASS and the app opens to a blank paper screen.
@@ -109,9 +113,10 @@ Ruling recorded in the ledger: Tasks 1 to 7 need only what is on `main`. Task 8 
   - An `invalid_credentials` result shows `messageFor("invalid_credentials")`.
   - `signOut` runs every `onSignOut` callback before `supabase.auth.signOut`.
   - When the token refresh fails, the app goes to sign-in with the current route kept as `next` and returns there after signing in.
+  - The screen shows "One sign-in for everyone" with the rows "Students: Your email, or your index number." and "Parents: The email you gave when you registered your child.", and the footer "Register a student · Tutors and staff use the website." (same words as `apps/web/src/app/login/page.tsx`).
 - [ ] **Step 2:** Run `npm test -w @stem/mobile`. Expected: FAIL.
-- [ ] **Step 3:** Build the sign-in screen as on the prototype's sign-in board. "Forgotten password" opens `https://stem-examspace.vercel.app/forgot-password` through `WebBrowser.openBrowserAsync`. Check that path exists in `apps/web/src/app`; if it is named differently, use the real name.
-- [ ] **Step 4:** Run the tests. Expected: PASS. Then sign in on the iPhone with a test account from the L1 test project.
+- [ ] **Step 3:** Build the sign-in screen as on the prototype's sign-in board. "Forgotten password" opens `https://www.stemexamspace.co.uk/reset-password` through `WebBrowser.openBrowserAsync`. (Checked 9 Dec: the page is `apps/web/src/app/reset-password`.)
+- [ ] **Step 4:** Run the tests. Expected: PASS. Then sign in on the iPhone with a seed account from the local database.
 - [ ] **Step 5:** Commit: `feat(mobile): sign in by email or index number, status screens, sign out`.
 
 ### Task 4: Register a student, parent adds a child
@@ -157,8 +162,9 @@ Ruling recorded in the ledger: Tasks 1 to 7 need only what is on `main`. Task 8 
   - the timetable has date headings, a time column, a subject colour bar and Booked, Held or Full stamps;
   - the entry sheet has the child picker for parents;
   - the bookings list has its cancellation request.
-  - If Phase 1A is merged, read its `create_booking` signature from the latest migration and add the home or centre choice exactly as the web booking page does. Otherwise leave it for Task 8.
-- [ ] **Step 4:** Run the tests. Expected: PASS. Then book a test exam on the iPhone against L1.
+  - Read `create_booking`'s signature from the latest migration and add the home or centre choice exactly as the web booking page does.
+  - After booking, show the same offline-payment wording the website's booking page shows today; there is no Pay button until Task 8.
+- [ ] **Step 4:** Run the tests. Expected: PASS. Then book a test exam on the iPhone against the local database.
 - [ ] **Step 5:** Commit: `feat(mobile): timetable, booking and bookings list`.
 
 ### Task 6: Exam desk, family tabs and role tab bars
@@ -212,7 +218,7 @@ Ruling recorded in the ledger: Tasks 1 to 7 need only what is on `main`. Task 8 
 **Files:**
 - Create: `apps/mobile/src/pay.ts`, `apps/mobile/app/booking/[id].tsx`.
 - Create: `apps/web/public/.well-known/apple-app-site-association` and `apps/web/public/.well-known/assetlinks.json`.
-- Modify: `apps/mobile/app.config.ts` (scheme `stemexamspace`, associated domain `stem-examspace.vercel.app`), `packages/shared/src/functions.ts` if Task 11 added a typed helper.
+- Modify: `apps/mobile/app.config.ts` (scheme `stemexamspace`, associated domain `www.stemexamspace.co.uk`), `packages/shared/src/functions.ts` if Task 11 added a typed helper.
 - Test: `apps/mobile/src/pay.test.ts`.
 
 **Interfaces:**
@@ -223,20 +229,51 @@ Ruling recorded in the ledger: Tasks 1 to 7 need only what is on `main`. Task 8 
   - a dismissed browser with the booking still held returns `"held"` and the desk keeps its "Pay now" todo;
   - a booking turning `paid` during polling returns `"paid"`;
   - if the app is relaunched with a pending pay attempt saved, it re-reads the booking once;
-  - `stemexamspace://booking/<id>` and `https://stem-examspace.vercel.app/account/bookings` both route to the booking screen.
+  - `stemexamspace://booking/<id>` and `https://www.stemexamspace.co.uk/account/bookings` both route to the booking screen.
 - [ ] **Step 2:** Run the tests. Expected: FAIL.
 - [ ] **Step 3:** Implement the flow. Add the home or centre choice here if Task 5 skipped it.
-- [ ] **Step 4:** Run the tests. Expected: PASS. Then pay with Stripe test card `4242 4242 4242 4242` on the iPhone against L1 in Stripe test mode.
+- [ ] **Step 4:** Run the tests. Expected: PASS. Then pay with Stripe test card `4242 4242 4242 4242` on the iPhone against the local database in Stripe test mode.
 - [ ] **Step 5:** Commit: `feat(mobile): pay on Stripe and open links in the app`.
 
 ### Task 9: Device flows and store builds
 
 **Files:**
-- Create: `apps/mobile/.maestro/sign-in.yaml`, `book-and-pay.yaml`, `card-offline.yaml`, `add-child.yaml`.
+- Create: `apps/mobile/.maestro/sign-in.yaml`, `book.yaml`, `card-offline.yaml`, `add-child.yaml`, `results-progress.yaml`. Task 8 later adds `pay.yaml`.
 - Create: `apps/mobile/eas.json` (profiles `development`, `preview`, `production`).
 - Create: `apps/mobile/README.md` (how to run, the test project, and that store accounts belong to the institution).
 
-- [ ] **Step 1:** Write the four Maestro flows from the spec's testing section, using test accounts read from the L1 project's seed file.
-- [ ] **Step 2:** Run `maestro test apps/mobile/.maestro` against a `preview` build on the iPhone. Expected: 4 flows pass.
-- [ ] **Step 3:** Repeat on an Android phone or emulator. Expected: 4 flows pass.
+- [ ] **Step 1:** Write the five Maestro flows from the spec's testing section, using the seed accounts of the local database.
+- [ ] **Step 2:** Run `maestro test apps/mobile/.maestro` against a `preview` build on the iPhone. Expected: 5 flows pass.
+- [ ] **Step 3:** Repeat on an Android phone or emulator. Expected: 5 flows pass.
 - [ ] **Step 4:** Commit: `test(mobile): device flows and EAS build profiles`. Store submission waits for the owner's Apple and Google accounts and the approved name and icon (spec §8).
+
+### Task 10: Results and progress (Phases 4A and 4B)
+
+Runs after Task 7 and before Task 9. Matches the prototype boards "iPhone · Parent · Result", "iPhone · Parent · Subject progress" and the Progress section of "iPhone · Parent · Family dashboard".
+
+**Files:**
+- Move: `apps/web/src/lib/progress-data.ts`, `apps/web/src/lib/notes.ts`, `apps/web/src/lib/results-family.ts` and `apps/web/src/lib/progress-report-pdf.ts` (with what they import from `apps/web/src/lib`) into `packages/shared/src/`; the web files become re-exports, and their existing tests move with them and keep passing.
+- Create: `apps/mobile/app/(tabs)/results.tsx`, `apps/mobile/app/result/[bookingId].tsx`, `apps/mobile/app/progress/[studentId]/[subjectId]/[level].tsx`, `apps/mobile/src/progress-section.tsx`, `apps/mobile/src/progress-chart.tsx`, `apps/mobile/src/report.ts`.
+- Modify: `apps/mobile/app/(tabs)/_layout.tsx` (`tabsFor` adds `"results"`), `apps/mobile/app/(tabs)/desk.tsx` and `family.tsx` (add the Progress section).
+- Test: `apps/mobile/src/progress-section.test.tsx`, `apps/mobile/app/progress/[studentId]/[subjectId]/[level].test.tsx`, `apps/mobile/app/result/[bookingId].test.tsx`, `apps/mobile/src/report.test.ts`.
+
+**Interfaces:**
+- Consumes: RPCs `my_results()`, `my_result(p_booking)`, `my_result_extras(p_booking)`, `my_progress(p_student)`, `my_children()`; parsers `parseMyResults`, `parseMyResult`, `parseResultExtras`, `parseProgress`, `parseChildren`; maths `buildLines`, `forecast`, `lineSummary`, `topicScores`, `topicsToRevise`, `chartGeometry`; notes `newNotes`, `signature`, `firstLine`; report `buildProgressReport({ data, now })`, `progressReportFileName(child, now)`.
+- Produces: `tabsFor` now gives `["desk", "timetable", "results", "me"]` for students and `["family", "timetable", "bookings", "results", "me"]` for parents.
+- Produces: `shareReport(data: ProgressData, child: Child, now: Date): Promise<void>`, which writes the PDF with expo-file-system and opens expo-sharing.
+
+- [ ] **Step 1: Write failing tests:**
+  - With three graded Physics points at grades 5, 6, 6, the card shows "Grade 5 → 6 → 6" and "Likely 5 to 6", and the progress screen shows `FORECAST_LABEL` under it.
+  - With two graded points there is no forecast.
+  - The chart caption is exactly `CHART_NOTE`.
+  - "Topics to revise" never lists a topic at 80% or above, or one with fewer than 3 marks available, and lists at most 3; with none it shows `NO_TOPICS_TO_REVISE`.
+  - A note 13 days old shows as "New note" on the dashboard; one 15 days old does not.
+  - No rendered text on the result or progress screens contains "examiner" or "marked by".
+  - A student sees the Progress section on the desk with no child switch; a parent sees it under the chosen child.
+  - `my_progress` returning `not_found` shows `messageFor("not_found")`, not an empty chart.
+  - `shareReport` names the file with `progressReportFileName` and passes a PDF starting with `%PDF-`.
+- [ ] **Step 2:** Run `npm test -w @stem/shared` and `npm test -w @stem/mobile`. Expected: the new tests FAIL.
+- [ ] **Step 3:** Move the web modules into shared and point the web at them. Run `npx vitest run` in `apps/web` and `npm run build -w @stem/web`. Expected: PASS with no change on the website. If `progress-report-pdf.ts` needs anything that does not run in React Native, leave it in the web and make "Progress report (PDF)" open `https://www.stemexamspace.co.uk/parent` (or `/student`) in `WebBrowser.openBrowserAsync`; record the ruling in the ledger.
+- [ ] **Step 4:** Build the screens as on the prototype boards: the result with its mark stamp, marks by question, "Topics to revise on this paper" and a link to the subject's progress; the progress screen with trend, forecast, chart (react-native-svg from `chartGeometry`), every result (at home or at the centre, each opening its result), topics across all papers and the notes; the Progress section with the newest note, one card per line, and "Progress report (PDF)".
+- [ ] **Step 5:** Run the tests. Expected: PASS. Then, on the iPhone against the local database, open a seeded child's Physics progress and share the report.
+- [ ] **Step 6:** Commit: `feat(mobile): results, subject progress and the progress report`.
