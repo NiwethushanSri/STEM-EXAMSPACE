@@ -14,7 +14,7 @@ export function ShellUserProvider({ user, children }: { user: ShellUser; childre
   return <ShellUserContext.Provider value={user}>{children}</ShellUserContext.Provider>;
 }
 
-const LIVE_ADMIN = ["/admin/attendance", "/admin/accounts", "/admin/exams", "/admin/venues", "/admin/bookings", "/admin/finance", "/admin/scripts", "/admin/marking"];
+const LIVE_ADMIN = ["/admin/attendance", "/admin/accounts", "/admin/exams", "/admin/venues", "/admin/bookings", "/admin/finance", "/admin/scripts", "/admin/marking", "/admin/results"];
 
 /** Admin pages that still show sample data until their part of the build. */
 function isPreviewPath(pathname: string) {
@@ -93,6 +93,7 @@ const roleNav: Record<string, RoleMenu> = {
           { href: "/admin/marking/payments", label: "Marker payments", icon: "wallet" },
         ],
       },
+      { journey: "results", items: [{ href: "/admin/results", label: "Results", icon: "chart" }] },
       {
         journey: "centre",
         items: [

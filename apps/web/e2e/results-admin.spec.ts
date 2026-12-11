@@ -82,6 +82,8 @@ test("the admin finds the approved exam in the list, opens it and prepares the r
   await page.goto("/admin/results");
   const row = page.getByRole("row").filter({ hasText: exam.title }).first();
   await expect(row).toContainText("Not prepared");
+  // The results pages are live: no "sample data" note (it once showed here and on the re-marks page).
+  await expect(page.getByText("Preview — sample data")).toHaveCount(0);
   await noSidewaysScroll(page, "the results list");
   await row.getByRole("link", { name: "Open results" }).click();
   await expect(page).toHaveURL(new RegExp(`${resultsUrl()}$`));
