@@ -7,7 +7,9 @@ import { ConfirmDialog } from "@/components/accounts/ConfirmDialog";
 import { ExamForm } from "@/components/exams/ExamForm";
 import { saveExamAction, setExamStatusAction, type ExamActionResult } from "@/app/admin/exams/actions";
 import type { ExamRow, SubjectOption, VenueOption } from "@/lib/exams-staff";
+import type { SeriesOption } from "@/lib/levels-series";
 import { SITTING_LABEL } from "@/lib/exam-form";
+import { levelLabel } from "@stem/shared";
 import { formatLondon, formatPence } from "@/lib/money";
 import { missingPaperWarning } from "@/lib/print-pack";
 
@@ -20,7 +22,22 @@ type Notice = { ok: boolean; message: string } | null;
 type Confirm = { kind: "publish" | "cancel"; exam: ExamRow } | null;
 
 /** The admin exams screen: list with seats and money, create or edit form, publish and cancel. */
-export function ExamsManager({ exams, subjects, venues, capped }: { exams: ExamRow[]; subjects: SubjectOption[]; venues: VenueOption[]; capped: boolean }) {
+export function ExamsManager({
+  exams,
+  subjects,
+  venues,
+  series,
+  capped,
+  unlevelled,
+}: {
+  exams: ExamRow[];
+  subjects: SubjectOption[];
+  venues: VenueOption[];
+  series: SeriesOption[];
+  capped: boolean;
+  /** Exams whose results are published and which have no level yet. */
+  unlevelled: number;
+}) {
   const [editing, setEditing] = useState<ExamRow | "new" | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -109,12 +126,19 @@ export function ExamsManager({ exams, subjects, venues, capped }: { exams: ExamR
           withPrice
           subjects={subjects}
           venues={venues}
+          series={series}
           exam={editing === "new" ? null : editing}
           busy={busy}
           error={formError}
           onSubmit={save}
           onCancel={() => setEditing(null)}
         />
+      )}
+
+      {unlevelled > 0 && (
+        <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          {unlevelled} {unlevelled === 1 ? "exam" : "exams"} with published results {unlevelled === 1 ? "has" : "have"} no level yet.
+        </p>
       )}
 
       <Card title="All exams">
@@ -236,6 +260,7 @@ function ExamTableRow({
             {e.subject}
             {e.paper ? ` · ${e.paper}` : ""} · {e.durationMinutes} min
           </div>
+          <div className="text-xs text-slate-500">{e.level ? levelLabel(e.level) : <span className="text-amber-800">No level</span>}</div>
         </td>
         <td className="py-2.5 pr-4">
           <div className="text-xs font-medium text-slate-500">{SITTING_LABEL[e.format]}</div>

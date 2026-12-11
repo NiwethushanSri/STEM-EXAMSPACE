@@ -774,3 +774,58 @@ export function remarkMessageFor(code: string | null | undefined, closesAt?: str
   }
   return code && Object.hasOwn(remarkMessages, code) ? remarkMessages[code] : messages.internal;
 }
+
+/** 4B Task 1: failure codes of the series and level functions (exam_series_list, exam_series_save, exam_series_finish,
+ * exam_level_series_set, series_tell_parents_preview, series_tell_parents). invalid_input here is a series name that is not 3 to 80 characters (an unknown level cannot be
+ * picked on the page). Unknown codes get the generic message. */
+const seriesMessages: Record<string, string> = {
+  forbidden: FORBIDDEN,
+  invalid_input: "Give the series a name of 3 to 80 characters.",
+  conflict: "A series with this name already exists.",
+  not_found: "Not found. Refresh the page.",
+  not_finished: "Mark the series finished first.",
+  count_changed: "The number of children changed. Check it again.",
+};
+
+export function seriesMessageFor(code: string | null | undefined): string {
+  return code && Object.hasOwn(seriesMessages, code) ? seriesMessages[code] : messages.internal;
+}
+
+/** 4B Tasks 2 and 3: failure codes of the topic functions (topics_list, topic_save, topics_reorder, topic_retire,
+ * exam_topics_get, exam_topics_save). invalid_input means a name that is not 1 to 60 characters, or a list the page built
+ * wrongly, on the topics pages ("topics"); in the tagger ("tags", exam_topics_save) it means a question with more than
+ * 5 topics, or one that carries no marks (it has parts). Unknown codes get the generic message. */
+const topicsMessages: Record<string, string> = {
+  forbidden: FORBIDDEN,
+  invalid_input: "Check the topic names (1 to 60 characters) and try again.",
+  not_found: "Not found. Refresh the page.",
+  conflict: "This subject and level already has a topic with that name.",
+  too_many: "A subject and level can have at most 200 topics.",
+  level_required: "Set this exam's level first.",
+  retired_topic: "A retired topic can't be added to a question.",
+};
+
+export type TopicsContext = "topics" | "tags";
+
+const TAGS_INVALID = "A question can carry at most 5 topics, and only a question that carries marks takes topics. Check and try again.";
+
+export function topicsMessageFor(code: string | null | undefined, context: TopicsContext = "topics"): string {
+  if (code === "invalid_input" && context === "tags") return TAGS_INVALID;
+  return code && Object.hasOwn(topicsMessages, code) ? topicsMessages[code] : messages.internal;
+}
+
+/** 4B Task 9: failure codes of the note functions (note_write, note_edit, note_withdraw, note_hide). invalid_input is a
+ * note that is not 1 to 1,000 characters after trimming (or a result that does not match its subject and level, which the
+ * page cannot offer); forbidden is a teacher or tutor who may not write for this child on this subject. not_found and
+ * reason_required read as seriesMessageFor's and remarkMessageFor's do. Anything else gets the generic message. */
+const notesMessages: Record<string, string> = {
+  invalid_input: "Write a note of 1 to 1,000 characters.",
+  forbidden: "You can't write notes for this child on this subject.",
+  not_found: "Not found. Refresh the page.",
+  reason_required: "Give a reason of 3 to 300 characters.",
+  conflict: "This note is already hidden. Refresh the page.",
+};
+
+export function notesMessageFor(code: string | null | undefined): string {
+  return code && Object.hasOwn(notesMessages, code) ? notesMessages[code] : messages.internal;
+}

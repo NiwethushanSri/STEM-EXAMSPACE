@@ -3,6 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { markingMessageFor } from "@stem/shared";
 import { checksProblem, type CheckSettings } from "@/lib/exam-marking";
+import type { ProgressResult } from "@/lib/levels-series";
+import { setLevelSeries } from "@/lib/levels-series-server";
+import { saveExamTags } from "@/lib/topics-server";
 import { reasonProblem } from "@/lib/exception-queue";
 import type { FileBegun, StructurePayload, StructureResult } from "@/lib/exam-structure";
 import { beginMarkSchemeFile, markSchemeFileStored, removeMarkSchemeFile, saveStructure } from "@/lib/exam-structure-server";
@@ -291,4 +294,16 @@ export async function reopenMarkingAction(examId: string, reason: string): Promi
   return callMarking(examId, "marking_reopen", { p_reason: reason.trim() }, (a) =>
     a.already === true ? "Marking was already open." : `Marking is open again. ${readyLine(a.ready)}`,
   );
+}
+
+/** An admin sets the level and series of any exam, at any time (the box on the exam page). Null clears one. */
+export async function setLevelSeriesAction(examId: string, level: string | null, seriesId: string | null): Promise<ProgressResult> {
+  await requireStaff(["admin", "owner"]);
+  return setLevelSeries(examId, level, seriesId);
+}
+
+/** An admin saves the topics of an exam's questions (the changed ones). Allowed at any time. */
+export async function saveExamTagsAction(examId: string, tags: { question_id: string; topic_ids: string[] }[]): Promise<ProgressResult> {
+  await requireStaff(["admin", "owner"]);
+  return saveExamTags(examId, tags);
 }

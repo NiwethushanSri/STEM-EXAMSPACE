@@ -372,5 +372,47 @@ begin
 end;
 $$;
 
+-- ---------------------------------------------------------------------------------------------
+-- Progress fixture (Phase 4B). Call it as postgres.
+--
+-- tests.progress_history(p_student, p_count, p_subject, p_level, p_totals) returns the booking ids, oldest first, of p_count
+-- exams of that subject and level (exams.level set), one month apart and the newest last month. In each, p_student is the
+-- first of five present home candidates (the other four are new students whose totals are 22, 20, 18 and 16), so the
+-- cohort figures and ranks are shown. Each exam is prepared and published by a new admin (tests.results_exam's paper:
+-- maximum 24). p_totals[i] is p_student's total in the i-th exam (default 24; 0 to 24).
+-- ---------------------------------------------------------------------------------------------
+create or replace function tests.progress_history(p_student uuid, p_count int, p_subject bigint default 1,
+  p_level text default 'gcse', p_totals numeric[] default null)
+returns uuid[]
+language plpgsql
+as $$
+declare
+  v_admin uuid := tests.create_user('admin', 'active');
+  v_out uuid[] := '{}';
+  v_i int;
+  v_exam uuid;
+  v_booking uuid;
+  v_start timestamptz;
+  v_r jsonb;
+begin
+  for v_i in 1 .. p_count loop
+    v_exam := tests.results_exam(5, 0, array[coalesce(p_totals[v_i], 24), 22, 20, 18, 16]::numeric[], p_subject);
+    v_start := now() - make_interval(months => p_count - v_i + 1);
+    update public.exams set starts_at = v_start, booking_deadline = v_start - interval '7 days', level = p_level::public.exam_level
+    where id = v_exam;
+    select s.booking_id into v_booking from public.scripts s where s.exam_id = v_exam order by s.number limit 1;
+    update public.bookings set student_id = p_student where id = v_booking;
+    perform tests.as_user(v_admin);
+    v_r := public.results_prepare(v_exam);
+    if not (v_r ->> 'ok')::boolean then raise exception 'tests.progress_history: prepare answered %', v_r; end if;
+    v_r := public.results_publish(v_exam, (select x.version from public.exam_results x where x.exam_id = v_exam), null);
+    if not (v_r ->> 'ok')::boolean then raise exception 'tests.progress_history: publish answered %', v_r; end if;
+    perform tests.as_postgres();
+    v_out := v_out || v_booking;
+  end loop;
+  return v_out;
+end;
+$$;
+
 grant usage on schema tests to anon, authenticated;
 grant execute on function tests.as_postgres() to anon, authenticated;

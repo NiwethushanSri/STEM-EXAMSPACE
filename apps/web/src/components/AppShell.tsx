@@ -14,7 +14,7 @@ export function ShellUserProvider({ user, children }: { user: ShellUser; childre
   return <ShellUserContext.Provider value={user}>{children}</ShellUserContext.Provider>;
 }
 
-const LIVE_ADMIN = ["/admin/attendance", "/admin/accounts", "/admin/exams", "/admin/venues", "/admin/bookings", "/admin/finance", "/admin/scripts", "/admin/marking", "/admin/results"];
+const LIVE_ADMIN = ["/admin/attendance", "/admin/accounts", "/admin/exams", "/admin/venues", "/admin/bookings", "/admin/finance", "/admin/scripts", "/admin/marking", "/admin/results", "/admin/series", "/admin/topics"];
 
 /** Admin pages that still show sample data until their part of the build. */
 function isPreviewPath(pathname: string) {
@@ -73,6 +73,8 @@ const roleNav: Record<string, RoleMenu> = {
         journey: "before",
         items: [
           { href: "/admin/exams", label: "Exams", icon: "calendar" },
+          { href: "/admin/series", label: "Series", icon: "history" },
+          { href: "/admin/topics", label: "Topics", icon: "checks" },
           { href: "/admin/venues", label: "Venues", icon: "pin" },
           { href: "/admin/bookings", label: "Bookings & payments", icon: "ticket" },
         ],
@@ -108,9 +110,16 @@ const roleNav: Record<string, RoleMenu> = {
     name: "Teacher",
     groups: [
       { items: [{ href: "/teacher", label: "Home", icon: "home" }] },
-      { journey: "before", items: [{ href: "/teacher/exams", label: "Exams", icon: "calendar" }] },
+      {
+        journey: "before",
+        items: [
+          { href: "/teacher/exams", label: "Exams", icon: "calendar" },
+          { href: "/teacher/topics", label: "Topics", icon: "checks" },
+        ],
+      },
       { journey: "day", items: [{ href: "/teacher/attendance", label: "Attendance", icon: "clipboard" }] },
       { journey: "marking", items: [{ href: "/marking", label: "Marking", icon: "pen" }] },
+      { journey: "results", items: [{ href: "/teacher/results", label: "Results", icon: "chart" }] },
     ],
   },
   tutor: { name: "Tutor", groups: [{ items: [{ href: "/tutor", label: "Home", icon: "home" }] }] },
@@ -129,6 +138,8 @@ const roleNav: Record<string, RoleMenu> = {
         journey: "before",
         items: [
           { href: "/admin/exams", label: "Exams", icon: "calendar" },
+          { href: "/admin/series", label: "Series", icon: "history" },
+          { href: "/admin/topics", label: "Topics", icon: "checks" },
           { href: "/admin/venues", label: "Venues", icon: "pin" },
           { href: "/admin/bookings", label: "Bookings & payments", icon: "ticket" },
           { href: "/admin/papers", label: "Paper allocation", icon: "file" },
