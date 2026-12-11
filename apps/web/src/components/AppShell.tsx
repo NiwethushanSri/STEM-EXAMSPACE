@@ -93,6 +93,7 @@ const roleNav: Record<string, RoleMenu> = {
           { href: "/admin/marking/payments", label: "Marker payments", icon: "wallet" },
         ],
       },
+      { journey: "results", items: [{ href: "/admin/results", label: "Results", icon: "chart" }] },
       {
         journey: "centre",
         items: [
