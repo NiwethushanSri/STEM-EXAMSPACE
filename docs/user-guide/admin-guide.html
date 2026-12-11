@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Stem Examspace: Owner and admin guide</title>
+<style>
+  @page { size: A4; }
+  :root { --ink: #10224f; --text: #26314d; --muted: #5d6680; --line: #dde3ee; --blue: #1f64ae; --tint: #f3f6fb; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: var(--text); font-size: 10.5pt; line-height: 1.5; margin: 0; }
+  h1, h2, h3 { color: var(--ink); line-height: 1.25; }
+  h1 { font-size: 24pt; margin: 0 0 6pt; }
+  h2 { font-size: 16pt; margin: 0 0 8pt; padding-bottom: 4pt; border-bottom: 2px solid var(--line); }
+  h3 { font-size: 12pt; margin: 16pt 0 4pt; break-after: avoid; }
+  p, li { margin: 0 0 6pt; }
+  ol, ul { padding-left: 18pt; margin: 0 0 8pt; }
+  b { color: var(--ink); }
+  section.chapter { break-before: page; }
+  figure { margin: 10pt 0 14pt; break-inside: avoid; }
+  figure img { display: block; margin: 0 auto; max-width: 100%; max-height: 225mm; border: 1px solid var(--line); border-radius: 4pt; }
+  figcaption { font-size: 9pt; color: var(--muted); text-align: center; margin-top: 4pt; }
+  .note { background: var(--tint); border-left: 3pt solid var(--blue); padding: 6pt 10pt; margin: 8pt 0 10pt; border-radius: 0 4pt 4pt 0; break-inside: avoid; }
+  .note p:last-child { margin-bottom: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 6pt 0 10pt; font-size: 9.5pt; break-inside: avoid; }
+  th, td { text-align: left; vertical-align: top; padding: 4pt 6pt; border-bottom: 1px solid var(--line); }
+  th { color: var(--ink); background: var(--tint); }
+  .cover { height: 250mm; display: flex; flex-direction: column; justify-content: center; }
+  .cover img { width: 70mm; margin-bottom: 18pt; }
+  .cover .sub { font-size: 14pt; color: var(--muted); margin-bottom: 24pt; }
+  .cover .meta { font-size: 10pt; color: var(--muted); }
+  .toc ol { padding-left: 14pt; }
+  .toc li { margin-bottom: 3pt; }
+  .toc a { color: var(--text); text-decoration: none; }
+  @media screen { body { max-width: 190mm; margin: 0 auto; padding: 16mm 0; } section.chapter { margin-top: 18mm; } }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <img src="../../apps/web/public/images/stem-examspace-logo.png" alt="Stem Examspace">
+  <h1>Owner and admin guide</h1>
+  <div class="sub">How to run mock exams on Stem Examspace, from setting up an exam to publishing the results.</div>
+  <div class="meta">For the owner and admin staff · December 2026<br>The pictures in this guide use made-up sample people and exams.</div>
+</div>
+
+<section class="chapter toc">
+  <h2>Contents</h2>
+  <ol>
+    <li><a href="#start">Signing in and finding your way</a></li>
+    <li><a href="#people">Accounts and staff</a></li>
+    <li><a href="#venues">Venues</a></li>
+    <li><a href="#exams">Setting up an exam</a></li>
+    <li><a href="#bookings">Bookings and payments</a></li>
+    <li><a href="#day">Exam day: attendance and scripts</a></li>
+    <li><a href="#marking">Marking</a></li>
+    <li><a href="#results">Results</a></li>
+    <li><a href="#finance">Finance</a></li>
+    <li><a href="#checklist">Checklist: one exam from start to finish</a></li>
+  </ol>
+  <div class="note">
+    <p><b>Owner or admin?</b> The owner (shown as "Super administrator") can do everything an admin can, and also manages staff: inviting admins, suspending and removing staff. Where a step is for the owner only, this guide says so.</p>
+  </div>
+</section>
+
+<section class="chapter" id="start">
+  <h2>1. Signing in and finding your way</h2>
+  <p>Everyone signs in on the same page: students, parents, tutors and staff. Staff sign in with their email address and password.</p>
+  <ol>
+    <li>Go to the website and choose <b>Sign in</b>.</li>
+    <li>Type your email address and password, then choose <b>Sign in</b>.</li>
+    <li>If you have forgotten your password, choose <b>Forgot password?</b> and follow the email.</li>
+  </ol>
+  <figure><img src="images/01-sign-in.png" alt="The sign-in page"><figcaption>The sign-in page.</figcaption></figure>
+
+  <h3>The dashboard</h3>
+  <p>After signing in you land on your dashboard. It shows what needs you now: students waiting for approval, exams with no paper close to their release time, exams being marked, and anything else that needs attention. Each item links to the page where you deal with it.</p>
+  <figure><img src="images/02-admin-home.png" alt="The admin dashboard"><figcaption>The admin dashboard.</figcaption></figure>
+
+  <h3>The menu</h3>
+  <p>The menu down the left side is grouped by when the work happens in an exam's life. On a small screen, open it with the button at the top left.</p>
+  <table>
+    <tr><th>Group</th><th>Pages</th></tr>
+    <tr><td>Before the exam</td><td>Exams, Venues, Bookings &amp; payments</td></tr>
+    <tr><td>Exam day</td><td>Attendance, Scripts, Script exceptions</td></tr>
+    <tr><td>Marking</td><td>Marking, Markers, Marker payments</td></tr>
+    <tr><td>Results</td><td>Results</td></tr>
+    <tr><td>Centre</td><td>Accounts (and Staff for the owner), Finance</td></tr>
+  </table>
+  <div class="note"><p>Some admin pages are still being built: <b>Paper allocation</b>, <b>Notices</b> and <b>Audit log</b>. They carry an orange note, "Preview — sample data", and show example entries only. Don't rely on them yet.</p></div>
+</section>
+
+<section class="chapter" id="people">
+  <h2>2. Accounts and staff</h2>
+  <h3>Approving new students</h3>
+  <p>A student who registers waits for approval before they can book. Open <b>Accounts</b>. New students are listed under <b>Pending approvals</b>, with their school and parent.</p>
+  <ol>
+    <li>Check the student's details.</li>
+    <li>Choose <b>Approve</b> to let them book, or <b>Reject</b> to turn the registration down.</li>
+    <li>If the parent's email address is wrong, use <b>Edit parent email</b> first.</li>
+  </ol>
+  <p>Below that, <b>All accounts</b> lists everyone. From there you can show a student's index card, <b>Suspend</b> an account, resend a parent's invitation or delete an account.</p>
+  <figure><img src="images/03-accounts.png" alt="The Accounts page"><figcaption>Accounts: two students waiting for approval.</figcaption></figure>
+
+  <h3>Inviting staff</h3>
+  <p>Teachers, tutors and markers (exam correctors) are invited, not registered.</p>
+  <ol>
+    <li>On <b>Accounts</b>, choose <b>Invite staff</b>.</li>
+    <li>Fill in the email, first name and last name, and pick the <b>Role</b>.</li>
+    <li>Choose <b>Send invitation</b>. They get an email to set their password.</li>
+  </ol>
+  <figure><img src="images/03b-invite-staff.png" alt="The Invite staff window"><figcaption>Inviting a member of staff.</figcaption></figure>
+
+  <h3>Staff (owner only)</h3>
+  <p>The owner's menu has a <b>Staff</b> page listing every staff account, with filters for role and status. From here the owner can <b>Suspend</b> staff, <b>Resend invite</b> or <b>Remove</b> them. Only the owner can invite a new <b>Admin</b>: choose <b>Invite staff</b> and pick <b>Admin</b> as the role.</p>
+  <figure><img src="images/24-owner-staff.png" alt="The owner's Staff page"><figcaption>The owner's Staff page.</figcaption></figure>
+  <figure><img src="images/25-owner-invite-admin.png" alt="Inviting an admin"><figcaption>The owner inviting a new admin.</figcaption></figure>
+</section>
+
+<section class="chapter" id="venues">
+  <h2>3. Venues</h2>
+  <p>Venues are the places where students sit exams in person, each with its rooms. Set them up before you create an exam at a centre.</p>
+  <ol>
+    <li>Open <b>Venues</b> and choose <b>New venue</b>.</li>
+    <li>Give the venue a name and list its rooms.</li>
+    <li>To change a venue later, choose <b>Edit</b> on its row.</li>
+  </ol>
+  <figure><img src="images/04-venues.png" alt="The Venues page"><figcaption>Two venues, each with two rooms.</figcaption></figure>
+</section>
+
+<section class="chapter" id="exams">
+  <h2>4. Setting up an exam</h2>
+  <h3>The exam list</h3>
+  <p><b>Exams</b> lists every exam with its date, where it is sat, its status, how many are booked, the price and the money taken so far. Filter by status, subject or date at the top. Each row has <b>Paper and print</b> (the exam's own page), <b>Edit</b>, and <b>Publish</b> or <b>Cancel exam</b>.</p>
+  <figure><img src="images/05-exams.png" alt="The Exams page"><figcaption>Exams at different stages: a draft, one open for booking and two being marked.</figcaption></figure>
+
+  <h3>Creating an exam</h3>
+  <ol>
+    <li>Choose <b>New exam</b>.</li>
+    <li>Pick the <b>Subject</b>, type a <b>Title</b> and, if there are several papers, the <b>Paper</b>.</li>
+    <li>Choose <b>Where it is sat</b>: at the centre, at home, or either.</li>
+    <li>Set the exam date, start time and duration, and the booking deadline. All times are UK time.</li>
+    <li>Set the <b>Price (£)</b>. Use 0 for a free exam. The price cannot change once the exam has bookings.</li>
+    <li>For a centre exam, choose the <b>Venue</b>, <b>Room</b> and <b>Seat limit</b>. Use <b>Add centre</b> to hold it in more than one room.</li>
+    <li>Choose <b>Create exam</b>. The exam is saved as a <b>Draft</b>: families can't see it yet.</li>
+  </ol>
+  <figure><img src="images/05b-new-exam-form.png" alt="The New exam form"><figcaption>The New exam form, filled in.</figcaption></figure>
+  <p>When everything is right, choose <b>Publish</b> on the exam's row to open it for booking. A draft marked <b>Price not confirmed</b> can't be published yet: choose <b>Edit</b>, check the price and save the exam to confirm it.</p>
+
+  <h3>The exam's page: paper, printing, scans and marking settings</h3>
+  <p>Choose <b>Paper and print</b> on an exam's row. This page holds everything about the paper itself, in order:</p>
+  <ul>
+    <li><b>Question paper</b>: upload the paper as a PDF, and any <b>Inserts</b> (formula sheets, data booklets) that go out with it.</li>
+    <li><b>Release and settings</b>: home candidates get the paper at the release time, 10 minutes before the start unless you change it. <b>Hold</b> stops the release (you give a reason), <b>Resume</b> lifts the hold and <b>Release now</b> sends it straight away. <b>Paper settings</b> has the exam code, the release minutes and the spare answer pages.</li>
+    <li><b>Print packs</b>: one pack per centre room, with a copy for each paid candidate in index-number order.</li>
+    <li><b>Scans</b>: upload the office scanner's files for each centre after the exam (see chapter 6).</li>
+    <li><b>Marking</b>: how it is marked (whole script or by question), the marking deadline, the checks on the marking (double marking, seeded scripts, practice) and the marker pay per script.</li>
+    <li><b>Download log</b>: who downloaded a copy of the paper, and when.</li>
+  </ul>
+  <figure><img src="images/06-exam-page.png" alt="An exam's page"><figcaption>The exam's page, with a paper uploaded.</figcaption></figure>
+  <p>To upload the paper, choose <b>Upload paper</b>, pick the PDF (up to 20 MB) and choose <b>Upload</b>. Uploading again makes a new version; the page keeps the older ones.</p>
+  <figure><img src="images/06b-upload-paper.png" alt="Uploading a paper"><figcaption>Uploading the question paper.</figcaption></figure>
+
+  <h3>Questions and mark scheme</h3>
+  <p>Before marking can open, the exam needs its questions. From the exam's page choose <b>Questions and mark scheme</b>. For each question, set the maximum mark, whether half marks are allowed or it is marked by levels, its group, and which pages it is on. Each question can have its own mark scheme points, and you can attach the whole mark scheme as a PDF.</p>
+  <figure><img src="images/07-exam-structure.png" alt="Questions and mark scheme"><figcaption>Questions and mark scheme. Once marking has started, every change needs a reason, typed in the bar at the bottom, and is recorded.</figcaption></figure>
+</section>
+
+<section class="chapter" id="bookings">
+  <h2>5. Bookings and payments</h2>
+  <p>Families book and pay for exams themselves. For now, payment is taken offline (for example by bank transfer); you record it here. Open <b>Bookings &amp; payments</b>.</p>
+  <h3>Cancellations and refunds</h3>
+  <p>When a family asks to cancel, the request appears under <b>Cancellation requests and refunds due</b>. Check the <b>Refund amount (£)</b>, add a note if you like, then choose <b>Approve</b> or <b>Decline</b>. Pay any refund outside the system, as you took the payment.</p>
+  <h3>Adding a booking for a family</h3>
+  <p>Use <b>Add offline booking</b> for a family who booked by phone or in person: choose the exam, find the student by name or index number with <b>Find student</b>, choose whether they have paid, then choose <b>Add booking</b>.</p>
+  <figure><img src="images/08-bookings.png" alt="The top of the Bookings page"><figcaption>Filters, a cancellation request waiting, and the start of Add offline booking.</figcaption></figure>
+  <h3>The bookings list</h3>
+  <p>Further down, every booking is listed with its amount, any refund and its status. Filter it at the top of the page by status, exam or student. On each booking:</p>
+  <ul>
+    <li><b>Mark paid</b> when the family's payment arrives. Bookings waiting for payment show <b>Awaiting payment</b>.</li>
+    <li><b>Change sitting</b> moves a student between the centre and home, or between rooms.</li>
+    <li><b>Cancel booking</b> cancels it.</li>
+  </ul>
+  <figure><img src="images/08b-bookings-list.png" alt="The bookings list"><figcaption>The bookings list.</figcaption></figure>
+</section>
+
+<section class="chapter" id="day">
+  <h2>6. Exam day: attendance and scripts</h2>
+  <h3>Taking the register</h3>
+  <p>Open <b>Attendance</b> and choose the exam. The register shows how many are booked and how many you've marked so far.</p>
+  <ol>
+    <li>Under <b>Mark a student</b>, type the student's index number (or scan their card with the camera) and choose <b>Look up</b>. Mark them present, absent or late.</li>
+    <li>Under <b>Sheets</b>, record any extra answer sheets a student used, then <b>Save</b>.</li>
+    <li>Choose <b>Print collection manifest</b> for the list that goes with the scripts.</li>
+    <li>Under <b>Custody</b>, record each handover of the scripts (who handed them to whom, and where) with <b>Record handover</b>.</li>
+  </ol>
+  <p>Students not yet marked are listed at the bottom. When everyone is marked, close the register.</p>
+  <figure><img src="images/11b-attendance-register.png" alt="The attendance register"><figcaption>The register: four students marked present, two still to mark.</figcaption></figure>
+
+  <h3>Scripts</h3>
+  <p>A student's answers are their <b>script</b>. Home candidates upload theirs after the exam; for centre exams, scan the papers and upload the scanner's files on the exam's page under <b>Scans</b>. Each page is matched to its student by the code printed on it.</p>
+  <p><b>Scripts</b> lists every script with its candidate, exam, whether it came from home or a centre, its state, whether it was late, its pages and when it arrived. Choose a script to see its pages.</p>
+  <figure><img src="images/12-scripts.png" alt="The Scripts page"><figcaption>Scripts for two exams.</figcaption></figure>
+  <div class="note"><p><b>Script exceptions</b> lists the problems that need a person: a page with no code or an unknown code, a page from another exam, a duplicate, missing pages, a poor-quality scan, a student's name visible on a page, or a late upload. Work through it after each exam, until it's empty.</p></div>
+</section>
+
+<section class="chapter" id="marking">
+  <h2>7. Marking</h2>
+  <h3>Markers</h3>
+  <p>Only markers approved for a subject can mark it. Open <b>Markers</b> to approve someone for a subject with <b>Approve for a subject</b>, make one marker the subject's lead with <b>Make lead marker</b>, or record a conflict of interest (for example, their own child is sitting) with <b>Add a conflict</b>.</p>
+  <figure><img src="images/14-markers.png" alt="The Markers page"><figcaption>Markers and the subjects they are approved for.</figcaption></figure>
+
+  <h3>Opening marking and sharing out the scripts</h3>
+  <p>When the questions are set, a marker is approved and the scripts are checked, choose <b>Open marking</b> at the bottom of the exam's page. The page lists anything still missing.</p>
+  <p>Then open <b>Marking</b>. For each exam it shows how many scripts are waiting, ready to mark, being marked and marked, and how far each marker has got. Below that, tick scripts and use <b>Assign to…</b>, <b>Take back</b> or <b>Reassign to…</b>, or hand out a batch with <b>Assign the next 10 to…</b>. <b>Needs attention</b> lists anything stuck.</p>
+  <figure><img src="images/13-marking.png" alt="The Marking page"><figcaption>Marking: progress for each exam, the scripts, and what needs attention.</figcaption></figure>
+
+  <h3>Marker statistics</h3>
+  <p>From the Marking page, <b>Marker statistics</b> compares the markers on an exam: scripts marked, average mark, agreement with the second marker, and how they did on seeded and practice scripts. Use it to spot a marker who is too harsh or too generous.</p>
+  <figure><img src="images/15-marking-statistics.png" alt="Marker statistics"><figcaption>Marker statistics for one exam.</figcaption></figure>
+
+  <h3>Approving the marking</h3>
+  <p>When marking is finished, choose <b>Approve marking</b> on the Marking page. The page shows what still blocks approval, the checks that were set and what they found. When nothing blocks it, choose <b>Approve this exam's marking</b>. Results can be prepared only after approval.</p>
+  <figure><img src="images/16-marking-approval.png" alt="Marking approval, still blocked"><figcaption>Not ready yet: three scripts are still to be checked.</figcaption></figure>
+  <figure><img src="images/16b-marking-approved.png" alt="Marking approved"><figcaption>Approved. Choose Withdraw approval if something has to be changed.</figcaption></figure>
+
+  <h3>Marker payments</h3>
+  <p><b>Marker payments</b> shows each marker's statement for a month: the scripts they marked and what they are owed at the exam's pay rate. Pick the month and choose <b>Show</b>. After the month ends, choose <b>Fix this month's statements</b> to lock them, and <b>Download CSV</b> for your records. Pay the markers outside the system.</p>
+  <figure><img src="images/17-marker-payments.png" alt="Marker payments"><figcaption>This month's statements, not fixed yet because the month hasn't ended.</figcaption></figure>
+</section>
+
+<section class="chapter" id="results">
+  <h2>8. Results</h2>
+  <p><b>Results</b> lists the exams whose marking is approved. Choose <b>Open results</b> on an exam.</p>
+  <figure><img src="images/18-results.png" alt="The Results page"><figcaption>An exam ready for its results.</figcaption></figure>
+  <ol>
+    <li>Choose <b>Prepare results</b>. Every candidate's total, percentage, grade and rank is worked out from the approved marks. Preparing again keeps any statuses you set.</li>
+    <li>Under <b>Grade boundaries</b>, list the grades from the top down, each with its lowest mark (<b>Add a grade</b> adds a line). Anyone below the last grade gets U. Choose <b>Preview</b> to see how many get each grade without saving, then <b>Save boundaries</b>.</li>
+    <li>Check the <b>Candidates</b> list. Use <b>Set status</b> for a candidate who was absent, withdrew or was disqualified.</li>
+    <li>Under <b>Publication</b>, tick <b>I have checked these totals</b>. Leave the date and time empty to publish now, or set them to publish later (up to 30 days ahead). Choose <b>Sign off and publish</b>.</li>
+    <li>Optionally, set a re-mark fee under <b>Re-marks</b>. Families can then ask for a re-mark for 14 days after the results are first published. Leave the fee blank to close re-marks.</li>
+  </ol>
+  <figure><img src="images/19-results-exam.png" alt="An exam's results"><figcaption>Results prepared, with grade boundaries saved.</figcaption></figure>
+  <div class="note"><p>Once results are scheduled or published, the boundaries are locked. To change them, withdraw or cancel the publication first.</p></div>
+</section>
+
+<section class="chapter" id="finance">
+  <h2>9. Finance</h2>
+  <p><b>Finance</b> shows the money taken, refunded and the net for a date range (the financial year, 1 September to 31 August, unless you change it), then the same by month and by exam.</p>
+  <figure><img src="images/09-finance.png" alt="The Finance page"><figcaption>Finance for the year so far.</figcaption></figure>
+</section>
+
+<section class="chapter" id="checklist">
+  <h2>10. Checklist: one exam from start to finish</h2>
+  <table>
+    <tr><th>When</th><th>Do this</th><th>Where</th></tr>
+    <tr><td>Weeks before</td><td>Check the venue and rooms exist</td><td>Venues</td></tr>
+    <tr><td></td><td>Create the exam, check it, publish it</td><td>Exams</td></tr>
+    <tr><td></td><td>Approve new students as they register</td><td>Accounts</td></tr>
+    <tr><td>Until the deadline</td><td>Mark bookings paid; approve or decline cancellations</td><td>Bookings &amp; payments</td></tr>
+    <tr><td>Before the release time</td><td>Upload the paper and any inserts</td><td>Exams › Paper and print</td></tr>
+    <tr><td></td><td>Set the questions and mark scheme</td><td>Exam page › Questions and mark scheme</td></tr>
+    <tr><td></td><td>Print the packs for each centre room</td><td>Exam page › Print packs</td></tr>
+    <tr><td>On the day</td><td>Take the register, record extra sheets and handovers</td><td>Attendance</td></tr>
+    <tr><td>After the exam</td><td>Upload the centre scans; clear script exceptions</td><td>Exam page › Scans; Script exceptions</td></tr>
+    <tr><td></td><td>Approve markers, set pay, open marking, share out scripts</td><td>Markers; Exam page; Marking</td></tr>
+    <tr><td>When marked</td><td>Check the statistics, approve the marking</td><td>Marking</td></tr>
+    <tr><td></td><td>Prepare results, set boundaries, sign off and publish</td><td>Results</td></tr>
+    <tr><td>Month end</td><td>Fix the marker statements and download them</td><td>Marker payments</td></tr>
+  </table>
+</section>
+
+</body>
+</html>
