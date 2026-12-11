@@ -1966,6 +1966,30 @@ button.markRow:hover {
   border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+
+.footerNote p {
+  margin: 0;
+}
+
+.footerPolicies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.home .footerPolicies a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.home .footerPolicies a:hover {
+  color: var(--primary);
+  text-decoration: underline;
 }
 
 @media (prefers-reduced-motion: reduce) {

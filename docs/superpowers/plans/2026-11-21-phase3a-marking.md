@@ -60,7 +60,7 @@ Each is a choice the design left open. The owner can override any of them.
 - Tests run on the local copy only: `npm run db:test:local`, `npm run fn:test:local`, `npm run proc:test`, `npm test -w @stem/web`, `npm run e2e:local -w @stem/web`. Never run `db:push`, `fn:deploy`, `vercel`, `fly deploy`, `supabase config push`, anything with `--linked` or `--remote`, or the Next.js upgrade. Never deploy or push.
 - `e2e:local` starts its own server on port 3005. If something already listens there, do not stop it: ask the person running the plan.
 - No personal data in logs, job errors, alerts or exception details. No GPL or AGPL libraries. No new paid services.
-- Work on branch `phase3-marking`, one commit per task, each message ending with the `Co-Authored-By:` line that the session's attribution rule gives.
+- Work on branch `phase3-marking`, one commit per task, with no credit line for Claude or any AI tool in any message.
 - Copy: UK English, short plain sentences, as in the release notes. Staff pages keep the current staff look (`AppShell`, the existing Tailwind tokens); `apps/web/DESIGN.md` says not to apply the public style to staff pages. Follow `apps/web/PRODUCT.md`: calm, fast, no surprises; iPad with touch and Pencil must work. Examiner red and green are used only for marks on the page, never for interface chrome.
 
 ## Review Focus
