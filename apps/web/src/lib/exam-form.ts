@@ -1,3 +1,4 @@
+import { isExamLevel, type ExamLevel } from "@stem/shared";
 import { londonLocalToUtc, utcToLondonParts } from "./london-time";
 import { poundsToPence } from "./money";
 import { isUuid } from "./uuid";
@@ -39,6 +40,9 @@ export type ExamValues = {
   /** Rules and allowed materials for sitting at home; empty means the institution default shows. Saved by set_exam_home_rules. */
   homeRules: string;
   allowedMaterials: string;
+  /** The level and series of the exam (null: not set). Saved by exam_level_series_set, after save_exam. */
+  level: ExamLevel | null;
+  series: string | null;
 };
 
 /**
@@ -141,6 +145,11 @@ ${room}`;
   const allowedMaterials = get("allowedMaterials");
   if (allowedMaterials.length > MATERIALS_MAX) return fail(`The allowed materials can be at most ${MATERIALS_MAX} characters.`);
 
+  const levelText = get("level");
+  if (levelText && !isExamLevel(levelText)) return fail("Choose a level from the list.");
+  const seriesText = get("series");
+  if (seriesText && !isUuid(seriesText)) return fail("Choose a series from the list.");
+
   let pricePence: number | null = null;
   if (opts.withPrice) {
     pricePence = poundsToPence(get("price"));
@@ -163,6 +172,8 @@ ${room}`;
       bookingDeadline,
       homeRules,
       allowedMaterials,
+      level: levelText ? (levelText as ExamLevel) : null,
+      series: seriesText || null,
     },
   };
 }

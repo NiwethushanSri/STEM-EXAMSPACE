@@ -164,6 +164,11 @@ export function AccountsTable({
                           Index card
                         </Link>
                       )}
+                      {r.role === "student" && r.status === "active" && (
+                        <Link href={`/staff/students/${r.id}`} className={btn}>
+                          Progress
+                        </Link>
+                      )}
                       {a.toggleStatus && (
                         <button type="button" disabled={busy} className={btn} onClick={() => go(a.toggleStatus!)}>
                           {a.toggleStatus === "suspend" ? "Suspend" : "Reactivate"}

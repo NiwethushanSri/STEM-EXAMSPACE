@@ -5,6 +5,9 @@ import { examMoney } from "@/lib/exam-money";
 import { isClosed } from "@/lib/exam-state";
 import { requireStaff } from "@/lib/staff-gate";
 import type { ExamFormat } from "@/lib/exam-form";
+import { loadSeries } from "@/lib/levels-series-server";
+import type { SeriesOption } from "@/lib/levels-series";
+import type { ExamLevel } from "@stem/shared";
 
 export type SubjectOption = { id: number; name: string };
 export type VenueOption = { id: string; name: string; rooms: string[]; active: boolean };
@@ -31,6 +34,9 @@ export type ExamRow = {
   homeRules: string;
   allowedMaterials: string;
   status: ExamStatus;
+  /** What the exam is pitched at, and the series it belongs to (null: not set). */
+  level: ExamLevel | null;
+  seriesId: string | null;
   /** Seats taken: bookings awaiting payment, paid or cancel-requested, at a centre or at home. */
   seatsSold: number;
   /** The part of `seatsSold` sitting at home (no seat limit). */
@@ -66,6 +72,8 @@ type ExamQueryRow = {
   home_rules?: string | null;
   allowed_materials?: string | null;
   status: ExamStatus;
+  level: ExamLevel | null;
+  series_id: string | null;
   release_minutes_before?: number;
   released_early_at?: string | null;
   subject: Embedded<{ name: string }>;
@@ -187,6 +195,8 @@ function toRows(exams: ExamQueryRow[], bookings: BookingQueryRow[], names: Map<s
       homeRules: e.home_rules ?? "",
       allowedMaterials: e.allowed_materials ?? "",
       status: e.status,
+      level: e.level,
+      seriesId: e.series_id,
       // A cancelled exam releases its seats.
       seatsSold: cancelled ? 0 : bs.filter((b) => SEAT_STATUSES.includes(b.status)).length,
       homeBooked: cancelled ? 0 : bs.filter((b) => b.sitting === "home" && SEAT_STATUSES.includes(b.status)).length,
@@ -222,9 +232,9 @@ export async function loadVenues(): Promise<VenueOption[]> {
 }
 
 const ADMIN_COLUMNS =
-  "id, title, paper, subject_id, format, starts_at, duration_minutes, price_pence, price_confirmed, booking_deadline, home_rules, allowed_materials, status, release_minutes_before, released_early_at, subject:subjects(name), centres:exam_centres(id, venue_id, room, seat_limit, removed_at, created_at, venue:venues(name))";
+  "id, title, paper, subject_id, format, starts_at, duration_minutes, price_pence, price_confirmed, booking_deadline, home_rules, allowed_materials, status, level, series_id, release_minutes_before, released_early_at, subject:subjects(name), centres:exam_centres(id, venue_id, room, seat_limit, removed_at, created_at, venue:venues(name))";
 const TEACHER_COLUMNS =
-  "id, title, paper, subject_id, format, starts_at, duration_minutes, booking_deadline, home_rules, allowed_materials, status, subject:subjects(name), centres:exam_centres(id, venue_id, room, seat_limit, removed_at, created_at, venue:venues(name))";
+  "id, title, paper, subject_id, format, starts_at, duration_minutes, booking_deadline, home_rules, allowed_materials, status, level, series_id, subject:subjects(name), centres:exam_centres(id, venue_id, room, seat_limit, removed_at, created_at, venue:venues(name))";
 
 /** The ids (of these exams) that have a current question paper. */
 async function loadExamsWithPaper(examIds: string[]): Promise<Set<string>> {
@@ -300,6 +310,18 @@ export async function loadExamsMissingPaper(): Promise<{ id: string; title: stri
     }));
 }
 
+/** How many exams have published results (published now, not withdrawn) and no level yet. */
+async function countUnlevelled(): Promise<number> {
+  const supabase = await createClient();
+  const { count, error } = await supabase
+    .from("exam_results")
+    .select("exam_id, exam:exams!inner(level)", { count: "exact", head: true })
+    .eq("state", "published")
+    .is("exam.level", null);
+  if (error) throw new Error("results could not be counted");
+  return count ?? 0;
+}
+
 /** The admin exams screen: every exam, its seats and money, plus the subjects and venues the form needs. */
 export async function loadAdminExams() {
   await requireStaff(["admin", "owner"]);
@@ -312,14 +334,16 @@ export async function loadAdminExams() {
   if (error) throw new Error("exams could not be loaded");
   const exams = (data ?? []) as unknown as ExamQueryRow[];
   const cancelledIds = exams.filter((e) => e.status === "cancelled").map((e) => e.id);
-  const [bookings, names, subjects, venues, withPaper] = await Promise.all([
+  const [bookings, names, subjects, venues, withPaper, seriesList, unlevelled] = await Promise.all([
     loadBookings(exams.map((e) => e.id)),
     loadRefundNames(cancelledIds),
     loadSubjects(),
     loadVenues(),
     loadExamsWithPaper(exams.map((e) => e.id)),
+    loadSeries(),
+    countUnlevelled(),
   ]);
-  return { exams: toRows(exams, bookings, names, withPaper), subjects, venues, capped: exams.length >= EXAM_CAP };
+  return { exams: toRows(exams, bookings, names, withPaper), subjects, venues, series: seriesList.series, unlevelled, capped: exams.length >= EXAM_CAP };
 }
 
 /**
@@ -331,8 +355,8 @@ export async function loadTeacherExams() {
   const supabase = await createClient();
   const { data: links } = await supabase.from("teacher_subjects").select("subject_id").eq("teacher_id", me.id);
   const ids = (links ?? []).map((l) => l.subject_id);
-  if (ids.length === 0) return { exams: [] as ExamRow[], subjects: [] as SubjectOption[], venues: [] as VenueOption[] };
-  const [{ data, error }, allSubjects, venues] = await Promise.all([
+  if (ids.length === 0) return { exams: [] as ExamRow[], subjects: [] as SubjectOption[], venues: [] as VenueOption[], series: [] as SeriesOption[] };
+  const [{ data, error }, allSubjects, venues, seriesList] = await Promise.all([
     supabase
       .from("exams")
       .select(TEACHER_COLUMNS)
@@ -341,10 +365,11 @@ export async function loadTeacherExams() {
       .limit(500),
     loadSubjects(),
     loadVenues(),
+    loadSeries(),
   ]);
   if (error) throw new Error("exams could not be loaded");
   const exams = toRows((data ?? []) as unknown as ExamQueryRow[], []);
-  return { exams, subjects: allSubjects.filter((s) => ids.includes(s.id)), venues: venues.filter((v) => v.active) };
+  return { exams, subjects: allSubjects.filter((s) => ids.includes(s.id)), venues: venues.filter((v) => v.active), series: seriesList.series };
 }
 
 /** The admin venues screen. */

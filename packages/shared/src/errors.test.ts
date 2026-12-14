@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminBookingMessageFor, alertMessageFor, allocationMessageFor, releaseBlockedMessage,attendanceMessageFor, bannedMessage, boundariesMessageFor, collectionMessageFor, bookingMessageFor, examMessageFor, exceptionMessageFor, markerMessageFor, markingMessageFor, markingScreenMessageFor, markingWorkMessageFor, messageFor, paymentMessageFor, publishFailedMessageFor, remarkLastDay, remarkMessageFor, resultsMessageFor, reviewMessageFor, scanMessageFor, scriptMessageFor, standardMessageFor, structureMessageFor, uploadMessageFor, type ErrorCode } from "./errors";
+import { adminBookingMessageFor, alertMessageFor, allocationMessageFor, releaseBlockedMessage,attendanceMessageFor, bannedMessage, boundariesMessageFor, collectionMessageFor, bookingMessageFor, examMessageFor, exceptionMessageFor, markerMessageFor, markingMessageFor, markingScreenMessageFor, markingWorkMessageFor, messageFor, notesMessageFor, paymentMessageFor, publishFailedMessageFor, remarkLastDay, remarkMessageFor, resultsMessageFor, reviewMessageFor, scanMessageFor, scriptMessageFor, seriesMessageFor, standardMessageFor, structureMessageFor, topicsMessageFor, uploadMessageFor, type ErrorCode } from "./errors";
 
 const table: Record<ErrorCode, string> = {
   email_in_use: "An account with this email already exists. Sign in or reset your password.",
@@ -603,5 +603,69 @@ describe("remarkMessageFor (4A Task 8)", () => {
     expect(remarkMessageFor("nope")).toBe("Something went wrong. Please try again.");
     expect(remarkMessageFor("__proto__")).toBe("Something went wrong. Please try again.");
     expect(remarkMessageFor(null)).toBe("Something went wrong. Please try again.");
+  });
+});
+
+describe("seriesMessageFor (4B Task 1)", () => {
+  it("says what is wrong with a series", () => {
+    expect(seriesMessageFor("invalid_input")).toBe("Give the series a name of 3 to 80 characters.");
+    expect(seriesMessageFor("conflict")).toBe("A series with this name already exists.");
+    expect(seriesMessageFor("forbidden")).toBe("You do not have permission to do that.");
+    expect(seriesMessageFor("not_found")).toBe("Not found. Refresh the page.");
+  });
+  it("says why parents cannot be told yet (4B Task 11)", () => {
+    expect(seriesMessageFor("not_finished")).toBe("Mark the series finished first.");
+    expect(seriesMessageFor("count_changed")).toBe("The number of children changed. Check it again.");
+  });
+  it("falls back to the generic message", () => {
+    expect(seriesMessageFor("nope")).toBe("Something went wrong. Please try again.");
+    expect(seriesMessageFor(undefined)).toBe("Something went wrong. Please try again.");
+  });
+});
+
+describe("topicsMessageFor (4B Task 2)", () => {
+  it("says what is wrong with a topic", () => {
+    expect(topicsMessageFor("conflict")).toBe("This subject and level already has a topic with that name.");
+    expect(topicsMessageFor("too_many")).toBe("A subject and level can have at most 200 topics.");
+    expect(topicsMessageFor("level_required")).toBe("Set this exam's level first.");
+    expect(topicsMessageFor("retired_topic")).toBe("A retired topic can't be added to a question.");
+    expect(topicsMessageFor("invalid_input")).toBe("Check the topic names (1 to 60 characters) and try again.");
+    expect(topicsMessageFor("forbidden")).toBe("You do not have permission to do that.");
+    expect(topicsMessageFor("not_found")).toBe("Not found. Refresh the page.");
+  });
+  it("falls back to the generic message", () => {
+    expect(topicsMessageFor("nope")).toBe("Something went wrong. Please try again.");
+    expect(topicsMessageFor(undefined)).toBe("Something went wrong. Please try again.");
+  });
+});
+
+describe("topicsMessageFor in the tagger (4B Task 3)", () => {
+  it("invalid_input_in_the_tagger_is_not_a_topic_name_error", () => {
+    const m = topicsMessageFor("invalid_input", "tags");
+    expect(m).toBe("A question can carry at most 5 topics, and only a question that carries marks takes topics. Check and try again.");
+    expect(m).not.toMatch(/topic names/);
+    expect(topicsMessageFor("invalid_input", "topics")).toBe("Check the topic names (1 to 60 characters) and try again.");
+    expect(topicsMessageFor("invalid_input")).toBe("Check the topic names (1 to 60 characters) and try again.");
+  });
+  it("other codes read the same in the tagger", () => {
+    expect(topicsMessageFor("retired_topic", "tags")).toBe("A retired topic can't be added to a question.");
+    expect(topicsMessageFor("level_required", "tags")).toBe("Set this exam's level first.");
+    expect(topicsMessageFor("nope", "tags")).toBe("Something went wrong. Please try again.");
+  });
+});
+
+describe("notesMessageFor (4B Task 9)", () => {
+  it("says what is wrong with a note", () => {
+    expect(notesMessageFor("invalid_input")).toBe("Write a note of 1 to 1,000 characters.");
+    expect(notesMessageFor("forbidden")).toBe("You can't write notes for this child on this subject.");
+    expect(notesMessageFor("not_found")).toBe("Not found. Refresh the page.");
+    expect(notesMessageFor("reason_required")).toBe("Give a reason of 3 to 300 characters.");
+    expect(notesMessageFor("conflict")).toBe("This note is already hidden. Refresh the page.");
+  });
+  it("falls back to the generic message", () => {
+    expect(notesMessageFor("nope")).toBe("Something went wrong. Please try again.");
+    expect(notesMessageFor("toString")).toBe("Something went wrong. Please try again.");
+    expect(notesMessageFor(undefined)).toBe("Something went wrong. Please try again.");
+    expect(notesMessageFor(null)).toBe("Something went wrong. Please try again.");
   });
 });

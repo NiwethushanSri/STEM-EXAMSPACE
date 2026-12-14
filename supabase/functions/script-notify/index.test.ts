@@ -557,8 +557,9 @@ Deno.test("results_published_email_carries_no_marks", async () => {
     assertEquals(mail.subject, "Results are ready: GCSE Maths Paper 1");
     assert(mail.html.includes("Results for GCSE Maths Paper 1 are ready. Sign in to see them."), mail.html);
     assert(mail.html.includes(`href="${link}"`), mail.html);
-    // Apart from the exam's title and the link, the text carries no number at all, so none from the result.
-    const rest = mail.html.replaceAll("GCSE Maths Paper 1", "").replaceAll(link, "");
+    // Apart from the exam's title and the link, the text carries no number at all, so none from the result. (The text the
+    // reader sees: the branded layout's tags carry sizes and colours. email.test.ts no_new_data checks the tags too.)
+    const rest = mail.html.replace(/<[^>]*>/g, " ").replaceAll("GCSE Maths Paper 1", "").replaceAll(link, "");
     assert(!/\d/.test(rest), rest);
     for (const w of ["Zanzibar", "S-ABC", "grade", "rank"]) assert(!mail.html.includes(w) && !mail.subject.includes(w), w);
   } finally {
@@ -626,12 +627,151 @@ Deno.test("remark_done_email_carries_no_marks", async () => {
     assertEquals(mail.subject, "Re-mark finished: GCSE Maths Paper 1");
     assert(mail.html.includes("The re-mark of GCSE Maths Paper 1 is finished. Sign in to see the result."), mail.html);
     assert(mail.html.includes(`href="${link}"`), mail.html);
-    // Apart from the exam's title and the link, the text carries no number at all, so none from the re-mark.
-    const rest = mail.html.replaceAll("GCSE Maths Paper 1", "").replaceAll(link, "");
+    // Apart from the exam's title and the link, the text carries no number at all, so none from the re-mark. (The text
+    // the reader sees: the branded layout's tags carry sizes and colours. email.test.ts no_new_data checks the tags too.)
+    const rest = mail.html.replace(/<[^>]*>/g, " ").replaceAll("GCSE Maths Paper 1", "").replaceAll(link, "");
     assert(!/\d/.test(rest), rest);
     for (const w of ["Zanzibar", "Remy", "Twozq", "S-ABC", "grade", "rank", "changed"]) {
       assert(!mail.html.includes(w) && !mail.subject.includes(w), w);
     }
+  } finally {
+    if (site === undefined) Deno.env.delete("SITE_URL");
+    else Deno.env.set("SITE_URL", site);
+  }
+});
+
+const noteWritten: Notice & { body?: string } = {
+  id: 13,
+  kind: "note_written",
+  recipients: [
+    { profile_id: "u-s", email: "student@example.test", first_name: "Zanzibar" },
+    { profile_id: "u-p", email: "parent@example.test", first_name: "Pat" },
+  ],
+  exam: null,
+  script_number: null,
+  submission_seq: null,
+  at: "2031-09-02T09:00:00Z",
+  page_count: 0,
+  pages: [],
+  exception_kind: null,
+  count: 1,
+  alert_kind: null,
+  author_name: "Ola Patel",
+  author_role: "teacher",
+  subject: "Physics",
+  // Even when the notice row's content carried the note's text, nothing of it may reach the email.
+  body: "Big step up on forces SECRET-NOTE-TEXT",
+};
+
+Deno.test("note_written_email_carries_no_note_text", async () => {
+  await quiet(async () => {
+    // The database lists the note's student and the parents linked when it is sent (migration 4B 005).
+    const db = fakeDb([noteWritten]);
+    const sent: { to: string; template: string; data: Record<string, string> }[] = [];
+    const h = makeHandler(deps({
+      svc: () => db.svc,
+      send: (to, template, data) => (sent.push({ to, template, data }), Promise.resolve(true)),
+    }));
+    const body = await (await h(req())).json();
+    assertEquals(body, { notices: 1, sent: 2, failed: 0, given_up: 0 });
+    assertEquals(sent.map((s) => [s.to, s.template]), [
+      ["student@example.test", "note_written"],
+      ["parent@example.test", "note_written"],
+    ]);
+    assertEquals(db.marks, [{ id: 13, ok: true }]);
+    // The writer's name, role and subject only: not the note, and not the reader's name.
+    assertEquals(sent[0].data, { author_name: "Ola Patel", author_role: "teacher", subject: "Physics" });
+    assert(!JSON.stringify(sent).includes("SECRET-NOTE-TEXT"));
+  });
+
+  const site = Deno.env.get("SITE_URL");
+  Deno.env.set("SITE_URL", "https://exams.example.test/");
+  try {
+    const link = "https://exams.example.test/account/progress";
+    const mail = _renderForTest("note_written", {
+      author_name: "Ola Patel",
+      author_role: "teacher",
+      subject: "Physics",
+      body: "Big step up on forces SECRET-NOTE-TEXT",
+      name: "Zanzibar",
+    });
+    assertEquals(mail.subject, "New note from Ola Patel");
+    assert(mail.html.includes("You have a new note from Ola Patel, Physics teacher."), mail.html);
+    assert(mail.html.includes(`href="${link}"`), mail.html);
+    for (const w of ["SECRET", "forces", "Zanzibar"]) assert(!mail.html.includes(w) && !mail.subject.includes(w), w);
+
+    // A tutor is "tutor", whatever the subject; the name is escaped, and so is a subject and carry no markup.
+    const tutor = _renderForTest("note_written", { author_name: "Ola O'Neil & Co", author_role: "tutor", subject: "Maths & Stats" });
+    assertEquals(tutor.subject, "New note from Ola O'Neil & Co");
+    assert(tutor.html.includes("You have a new note from Ola O&#39;Neil &amp; Co, tutor."), tutor.html);
+    const markup = _renderForTest("note_written", { author_name: "A<script>x", author_role: "teacher", subject: "<i>Art" });
+    assert(markup.html.includes("A script x, i Art teacher."), markup.html);
+    assert(!markup.html.includes("<script>") && !markup.html.includes("<i>") && !markup.subject.includes("<"), markup.html);
+  } finally {
+    if (site === undefined) Deno.env.delete("SITE_URL");
+    else Deno.env.set("SITE_URL", site);
+  }
+});
+
+const reportReady: Notice & { total?: number; grade?: string } = {
+  id: 14,
+  kind: "report_ready",
+  recipients: [{ profile_id: "u-p", email: "parent@example.test", first_name: "Pat" }],
+  exam: null,
+  script_number: null,
+  submission_seq: null,
+  at: "2031-12-02T09:00:00Z",
+  page_count: 0,
+  pages: [],
+  exception_kind: null,
+  count: 1,
+  alert_kind: null,
+  series_name: "Autumn 2031 mocks",
+  child_first_name: "Zoe",
+  // Even when the notice row carried a mark or a grade, nothing of it may reach the email.
+  total: 87,
+  grade: "Grade 9",
+};
+
+Deno.test("report_ready_email_carries_no_marks", async () => {
+  await quiet(async () => {
+    // The database lists the child's linked parents, active when it is sent (migration 4B 006): the student is not among them.
+    const db = fakeDb([reportReady]);
+    const sent: { to: string; template: string; data: Record<string, string> }[] = [];
+    const h = makeHandler(deps({
+      svc: () => db.svc,
+      send: (to, template, data) => (sent.push({ to, template, data }), Promise.resolve(true)),
+    }));
+    const body = await (await h(req())).json();
+    assertEquals(body, { notices: 1, sent: 1, failed: 0, given_up: 0 });
+    assertEquals(sent.map((s) => [s.to, s.template]), [["parent@example.test", "report_ready"]]);
+    assertEquals(db.marks, [{ id: 14, ok: true }]);
+    // The series and the child's first name only: no mark, no grade, no reader's name.
+    assertEquals(sent[0].data, { series_name: "Autumn 2031 mocks", child_first_name: "Zoe" });
+    for (const w of ["87", "Grade", "Pat"]) assert(!JSON.stringify(sent).includes(w), w);
+  });
+
+  const site = Deno.env.get("SITE_URL");
+  Deno.env.set("SITE_URL", "https://exams.example.test/");
+  try {
+    const link = "https://exams.example.test/account/progress";
+    const mail = _renderForTest("report_ready", {
+      series_name: "Autumn 2031 mocks",
+      child_first_name: "Zoe",
+      total: "87",
+      grade: "Grade 9",
+      name: "Zanzibar",
+    });
+    assertEquals(mail.subject, "Progress report ready");
+    assert(mail.html.includes("Zoe&#39;s progress report now includes Autumn 2031 mocks. Sign in to download it.") ||
+      mail.html.includes("Zoe's progress report now includes Autumn 2031 mocks. Sign in to download it."), mail.html);
+    assert(mail.html.includes(`href="${link}"`), mail.html);
+    for (const w of ["87", "Grade", "Zanzibar"]) assert(!mail.html.includes(w) && !mail.subject.includes(w), w);
+
+    // Names are escaped: no markup gets through.
+    const markup = _renderForTest("report_ready", { series_name: "<b>Mocks</b> & more", child_first_name: "Z<script>x" });
+    assert(markup.html.includes("Z script x") && markup.html.includes("&lt;b&gt;") === false, markup.html);
+    assert(!markup.html.includes("<script>") && !markup.html.includes("<b>"), markup.html);
   } finally {
     if (site === undefined) Deno.env.delete("SITE_URL");
     else Deno.env.set("SITE_URL", site);

@@ -25,6 +25,19 @@ const structure = vi.hoisted(() => ({
   removeMarkSchemeFile: vi.fn(),
 }));
 vi.mock("@/lib/exam-structure-server", () => structure);
+const progress = vi.hoisted(() => ({
+  saveSeries: vi.fn(),
+  finishSeries: vi.fn(),
+  tellParentsPreview: vi.fn(),
+  tellParents: vi.fn(),
+  setLevelSeries: vi.fn(),
+  saveTopic: vi.fn(),
+  reorderTopics: vi.fn(),
+  retireTopic: vi.fn(),
+  saveExamTags: vi.fn(),
+}));
+vi.mock("@/lib/levels-series-server", () => progress);
+vi.mock("@/lib/topics-server", () => progress);
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const raw = {
@@ -46,6 +59,7 @@ beforeEach(() => {
   state.calls.length = 0;
   createClient.mockClear();
   for (const f of Object.values(structure)) f.mockClear();
+  for (const f of Object.values(progress)) f.mockClear();
 });
 
 describe("admin staff actions called directly by a teacher", () => {
@@ -211,6 +225,63 @@ describe("marking actions", () => {
   });
 });
 
+describe("level, series and topic actions (4B Task 3)", () => {
+  const touched = () => Object.values(progress).some((f) => f.mock.calls.length > 0);
+  it("the series ones are for admins only: a teacher is refused and nothing is touched", async () => {
+    const a = await import("./admin/series/actions");
+    await expect(a.saveSeriesAction(null, "Summer mocks 2027")).rejects.toThrow("NEXT_REDIRECT");
+    await expect(a.saveSeriesAction(UUID, "Summer mocks 2027")).rejects.toThrow("NEXT_REDIRECT");
+    await expect(a.finishSeriesAction(UUID, true)).rejects.toThrow("NEXT_REDIRECT");
+    await expect(a.tellParentsPreviewAction(UUID)).rejects.toThrow("NEXT_REDIRECT");
+    await expect(a.tellParentsAction(UUID, 3)).rejects.toThrow("NEXT_REDIRECT");
+    expect(state.calls).toHaveLength(5);
+    expect(state.calls.every((c) => c.join() === "admin,owner")).toBe(true);
+    expect(touched()).toBe(false);
+    expect(createClient).not.toHaveBeenCalled();
+  });
+  it("the level and series box of an exam is for admins only", async () => {
+    const a = await import("./admin/exams/[id]/actions");
+    await expect(a.setLevelSeriesAction(UUID, "gcse", null)).rejects.toThrow("NEXT_REDIRECT");
+    expect(state.calls[0]).toEqual(["admin", "owner"]);
+    expect(touched()).toBe(false);
+  });
+  it("the admin topics ones are refused for a student and a parent and touch nothing", async () => {
+    const a = await import("./admin/topics/actions");
+    for (const role of ["student", "parent", "tutor", "corrector"]) {
+      state.role = role;
+      await expect(a.saveTopicAction(1, "gcse", null, "Algebra")).rejects.toThrow("NEXT_REDIRECT");
+      await expect(a.reorderTopicsAction(1, "gcse", [UUID])).rejects.toThrow("NEXT_REDIRECT");
+      await expect(a.retireTopicAction(UUID, true)).rejects.toThrow("NEXT_REDIRECT");
+    }
+    expect(state.calls).toHaveLength(12);
+    expect(state.calls.every((c) => c.join() === "admin,owner")).toBe(true);
+    expect(touched()).toBe(false);
+  });
+  it("the teacher topics ones are refused for an admin, a tutor and a student and touch nothing", async () => {
+    const t = await import("./teacher/topics/actions");
+    for (const role of ["admin", "tutor", "student"]) {
+      state.role = role;
+      await expect(t.saveTopicAction(1, "gcse", null, "Algebra")).rejects.toThrow("NEXT_REDIRECT");
+      await expect(t.reorderTopicsAction(1, "gcse", [UUID])).rejects.toThrow("NEXT_REDIRECT");
+      await expect(t.retireTopicAction(UUID, false)).rejects.toThrow("NEXT_REDIRECT");
+    }
+    expect(state.calls).toHaveLength(9);
+    expect(state.calls.every((c) => c.join() === "teacher")).toBe(true);
+    expect(touched()).toBe(false);
+  });
+  it("tagging is gated as the structure page is: admins on the admin side, teachers on the teacher side", async () => {
+    const a = await import("./admin/exams/[id]/actions");
+    await expect(a.saveExamTagsAction(UUID, [{ question_id: UUID, topic_ids: [] }])).rejects.toThrow("NEXT_REDIRECT");
+    expect(state.calls[0]).toEqual(["admin", "owner"]);
+    state.calls.length = 0;
+    state.role = "admin";
+    const t = await import("./teacher/exams/actions");
+    await expect(t.saveTeacherTagsAction(UUID, [{ question_id: UUID, topic_ids: [] }])).rejects.toThrow("NEXT_REDIRECT");
+    expect(state.calls[0]).toEqual(["teacher"]);
+    expect(touched()).toBe(false);
+  });
+});
+
 describe("attendance actions called by a student or parent", () => {
   it("every attendance action is refused and touches nothing", async () => {
     state.role = "student";
@@ -229,5 +300,30 @@ describe("the examiner demonstration pages (3B Task 13)", () => {
     expect(existsSync(fileURLToPath(new URL("./examiner", import.meta.url)))).toBe(false);
     const { config } = await import("@/proxy");
     expect(config.matcher.some((m) => m.startsWith("/examiner"))).toBe(false);
+  });
+});
+
+describe("note actions (4B Task 10)", () => {
+  it("writing, editing and withdrawing are for teachers and tutors: everyone else is refused and nothing is touched", async () => {
+    const n = await import("./staff/notes-actions");
+    for (const role of ["admin", "owner", "corrector", "student", "parent"]) {
+      state.role = role;
+      await expect(n.writeNote({ studentId: UUID, subjectId: 1, level: "gcse", bookingId: null, body: "Well done." })).rejects.toThrow("NEXT_REDIRECT");
+      await expect(n.editNote(UUID, "Better.")).rejects.toThrow("NEXT_REDIRECT");
+      await expect(n.withdrawNote(UUID)).rejects.toThrow("NEXT_REDIRECT");
+    }
+    expect(state.calls).toHaveLength(15);
+    expect(state.calls.every((c) => c.join() === "teacher,tutor")).toBe(true);
+    expect(createClient).not.toHaveBeenCalled();
+  });
+  it("hiding is for admins and owners: a teacher, a tutor and the rest are refused and nothing is touched", async () => {
+    const n = await import("./staff/notes-actions");
+    for (const role of ["teacher", "tutor", "corrector", "student", "parent"]) {
+      state.role = role;
+      await expect(n.hideNote(UUID, "Wrong child")).rejects.toThrow("NEXT_REDIRECT");
+    }
+    expect(state.calls).toHaveLength(5);
+    expect(state.calls.every((c) => c.join() === "admin,owner")).toBe(true);
+    expect(createClient).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { messageFor } from "@stem/shared";
-import { callSaveExam, explainSaveConflict, readRpc, saveHomeRules } from "@/lib/exam-rpc";
+import { callSaveExam, explainSaveConflict, readRpc, saveHomeRules, saveLevelSeries } from "@/lib/exam-rpc";
 import { parseExamForm } from "@/lib/exam-form";
 import { isUuid } from "@/lib/uuid";
 import { requireStaff } from "@/lib/staff-gate";
@@ -29,9 +29,11 @@ export async function saveExamAction(raw: Record<string, string>): Promise<ExamA
   const out = readRpc(data, error, "save_exam");
   if (out.ok) {
     const rulesProblem = await saveHomeRules(supabase, out.id, v);
+    const levelProblem = await saveLevelSeries(supabase, out.id, v.level, v.series);
     refresh();
     // The exam is saved, so this is a success with a warning: the form closes and cannot save a second copy.
-    if (rulesProblem) return { ok: true, message: rulesProblem, id: out.id };
+    const problems = [rulesProblem, levelProblem].filter(Boolean).join(" ");
+    if (problems) return { ok: true, message: problems, id: out.id };
     return { ok: true, message: v.id ? "Exam saved." : "Exam created as a draft. Publish it when it is ready." };
   }
   refresh();

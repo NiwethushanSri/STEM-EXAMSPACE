@@ -135,3 +135,21 @@ describe("parseRooms", () => {
     expect(parseRooms("")).toEqual([]);
   });
 });
+
+describe("parseExamForm level and series (4B Task 3)", () => {
+  const SERIES = "99999999-2222-3333-4444-555555555555";
+  it("exam_form_reads_level_and_series", () => {
+    expect(parseExamForm({ ...base, level: "gcse", series: SERIES }, { withPrice: true })).toMatchObject({
+      ok: true,
+      value: { level: "gcse", series: SERIES },
+    });
+  });
+  it("an empty level or series is null, and a form without them keeps both null", () => {
+    expect(parseExamForm({ ...base, level: "", series: "" }, { withPrice: true })).toMatchObject({ ok: true, value: { level: null, series: null } });
+    expect(parseExamForm(base, { withPrice: true })).toMatchObject({ ok: true, value: { level: null, series: null } });
+  });
+  it("refuses a level that is not on the list and a series that is not an id", () => {
+    expect(parseExamForm({ ...base, level: "university" }, { withPrice: true })).toEqual({ ok: false, error: "Choose a level from the list." });
+    expect(parseExamForm({ ...base, series: "not-an-id" }, { withPrice: true })).toEqual({ ok: false, error: "Choose a series from the list." });
+  });
+});
