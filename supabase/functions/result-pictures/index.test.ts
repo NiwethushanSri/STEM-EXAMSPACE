@@ -139,20 +139,22 @@ async function withUsers(specs: { role: AppRole; status: string }[], fn: (users:
   }
 }
 
-Deno.test("refuses_staff_roles_and_bad_bodies", async () => {
-  assertEquals([...ROLES].sort(), ["parent", "student"]);
+Deno.test("refuses_correctors_and_bad_bodies", async () => {
+  assertEquals([...ROLES].sort(), ["admin", "owner", "parent", "student", "teacher", "tutor"]);
   assertEquals(MAX_PAGES, 40);
-  // The real caller check, as the served function runs it: staff roles, and a suspended or pending family account, are
-  // refused before the database is asked; an active student and parent get through.
+  // The real caller check, as the served function runs it: correctors, and a suspended or pending account, are refused
+  // before the database is asked; an active student, parent, teacher, tutor, admin and owner get through.
   await withUsers([
-    { role: "admin", status: "active" },
-    { role: "teacher", status: "active" },
-    { role: "tutor", status: "active" },
     { role: "corrector", status: "active" },
     { role: "parent", status: "suspended" },
     { role: "student", status: "pending" },
+    { role: "teacher", status: "suspended" },
     { role: "student", status: "active" },
     { role: "parent", status: "active" },
+    { role: "teacher", status: "active" },
+    { role: "tutor", status: "active" },
+    { role: "admin", status: "active" },
+    { role: "owner", status: "active" },
   ], async (users) => {
     const s = stubs([{ page_id: P1, path: PATH1 }], { caller: requireCaller });
     const statuses: number[] = [];
@@ -162,9 +164,9 @@ Deno.test("refuses_staff_roles_and_bad_bodies", async () => {
       statuses.push(res.status);
       if (res.status === 403) assertEquals(body, { ok: false, code: "forbidden" });
     }
-    assertEquals(statuses, [403, 403, 403, 403, 403, 403, 200, 200]);
-    assertEquals(s.rpcs.length, 2);
-    assertEquals(s.signs.length, 2);
+    assertEquals(statuses, [403, 403, 403, 403, 200, 200, 200, 200, 200, 200]);
+    assertEquals(s.rpcs.length, 6);
+    assertEquals(s.signs.length, 6);
   });
 
   // No token: 401 before any client is made. A preflight is answered; any other method is refused.
@@ -212,4 +214,25 @@ Deno.test("links_last_120_seconds", async () => {
   assertEquals(LINK_SECONDS, 120);
   assertEquals(s.signs.map((x) => x.seconds), [120, 120]);
   assertEquals((await res.json()).expires_in, 120);
+});
+
+Deno.test("staff_roles_ask_the_staff_paths", async () => {
+  // Students and parents ask result_picture_paths (as before); teachers, tutors, admins and the owner ask
+  // staff_result_picture_paths. The same arguments go either way, and the signing is the same.
+  const expected: [AppRole, string][] = [
+    ["student", "result_picture_paths"],
+    ["parent", "result_picture_paths"],
+    ["teacher", "staff_result_picture_paths"],
+    ["tutor", "staff_result_picture_paths"],
+    ["admin", "staff_result_picture_paths"],
+    ["owner", "staff_result_picture_paths"],
+  ];
+  for (const [role, fn] of expected) {
+    const s = stubs([{ page_id: P1, path: PATH1 }], { caller: () => Promise.resolve({ id: "33333333-3333-4333-8333-333333333333", role }) });
+    const res = await handle(makeHandler(s.deps))(post({ booking_id: BOOKING, page_ids: [P1] }));
+    assertEquals(res.status, 200, role);
+    assertEquals(s.rpcs, [{ name: fn, args: { p_booking: BOOKING, p_pages: [P1] } }], role);
+    assertEquals(s.signs.map((x) => x.path), [PATH1], role);
+    await res.body?.cancel();
+  }
 });

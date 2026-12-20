@@ -44,7 +44,7 @@ describe("saving an exam, then its home rules", () => {
     // ok: the form closes, so a second Save cannot create a second exam.
     expect(r).toMatchObject({ ok: true, id: NEW_ID });
     expect(r.message).toMatch(/exam was saved, but/);
-    expect(rpc.mock.calls.map((c) => c[0])).toEqual(["save_exam", "set_exam_home_rules"]);
+    expect(rpc.mock.calls.map((c) => c[0])).toEqual(["save_exam", "set_exam_home_rules", "exam_level_series_set"]);
     expect(rpc.mock.calls[1][1]).toMatchObject({ p_exam: NEW_ID, p_rules: "Sit alone." });
   });
 
@@ -58,6 +58,32 @@ describe("saving an exam, then its home rules", () => {
   it("both_succeed_gives_the_normal_message", async () => {
     answers({ ok: true, id: NEW_ID });
     expect(await saveExamAction(form)).toEqual({ ok: true, message: "Exam created as a draft. Publish it when it is ready." });
+  });
+
+  it("level_and_series_are_saved_after_the_exam_and_a_failure_is_reported_not_swallowed", async () => {
+    rpc.mockImplementation(async (name: string) => {
+      if (name === "save_exam") return { data: { ok: true, id: NEW_ID }, error: null };
+      if (name === "set_exam_home_rules") return { data: { ok: true }, error: null };
+      return { data: { ok: false, code: "forbidden" }, error: null };
+    });
+    const r = await saveTeacherExamAction({ ...form, price: "", level: "gcse" });
+    // The draft is saved, so the form closes (ok), and the person is told what was not saved and why.
+    expect(r).toMatchObject({ ok: true, id: NEW_ID });
+    expect(r.message).toBe("The exam was saved, but its level and series were not. You do not have permission to do that.");
+    expect(rpc).toHaveBeenLastCalledWith("exam_level_series_set", { p_exam: NEW_ID, p_level: "gcse", p_series: null });
+  });
+
+  it("an_unset_level_and_series_clear_both", async () => {
+    answers({ ok: true });
+    await saveExamAction(form);
+    expect(rpc).toHaveBeenLastCalledWith("exam_level_series_set", { p_exam: NEW_ID, p_level: null, p_series: null });
+  });
+
+  it("both_problems_are_told_together", async () => {
+    answers({ ok: false, code: "not_found" });
+    const r = await saveExamAction(form);
+    expect(r.message).toMatch(/home exam rules/);
+    expect(r.message).toMatch(/level and series/);
   });
 
   it("a_failed_save_exam_stays_a_failure_and_skips_the_rules", async () => {

@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { inputClass, labelClass } from "@/components/AuthLayout";
+import { LevelSeriesFields } from "@/components/progress/LevelSeriesFields";
+import type { SeriesOption } from "@/lib/levels-series";
 import type { ExamRow, SubjectOption, VenueOption } from "@/lib/exams-staff";
 import { HOME_RULES_MAX, MATERIALS_MAX, SITTING_LABEL, type ExamFormat } from "@/lib/exam-form";
 import { utcToLondonParts } from "@/lib/london-time";
@@ -20,6 +22,7 @@ export function ExamForm({
   withPrice,
   subjects,
   venues,
+  series,
   exam,
   busy,
   error,
@@ -29,6 +32,7 @@ export function ExamForm({
   withPrice: boolean;
   subjects: SubjectOption[];
   venues: VenueOption[];
+  series: SeriesOption[];
   exam: ExamRow | null;
   busy: boolean;
   error: string | null;
@@ -50,6 +54,8 @@ export function ExamForm({
     deadlineTime: deadline.time || "17:00",
     homeRules: exam?.homeRules ?? "",
     allowedMaterials: exam?.allowedMaterials ?? "",
+    level: exam?.level ?? "",
+    series: exam?.seriesId ?? "",
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
 
@@ -114,6 +120,14 @@ export function ExamForm({
           <label htmlFor="ex-paper" className={labelClass}>Paper (optional)</label>
           <input id="ex-paper" value={f.paper} onChange={set("paper")} maxLength={80} className={inputClass} />
         </div>
+        <LevelSeriesFields
+          idPrefix="ex"
+          level={f.level}
+          series={f.series}
+          seriesOptions={series}
+          onLevel={(v) => setF((p) => ({ ...p, level: v }))}
+          onSeries={(v) => setF((p) => ({ ...p, series: v }))}
+        />
         <div>
           <label htmlFor="ex-format" className={labelClass}>Where it is sat</label>
           <select id="ex-format" value={f.format} onChange={(e) => changeFormat(e.target.value as ExamFormat)} className={inputClass}>

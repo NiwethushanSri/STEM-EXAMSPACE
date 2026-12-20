@@ -1,10 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { callSaveExam, readRpc, saveHomeRules } from "@/lib/exam-rpc";
+import { callSaveExam, readRpc, saveHomeRules, saveLevelSeries } from "@/lib/exam-rpc";
 import { parseExamForm } from "@/lib/exam-form";
 import type { FileBegun, StructurePayload, StructureResult } from "@/lib/exam-structure";
 import { beginMarkSchemeFile, markSchemeFileStored, removeMarkSchemeFile, saveStructure } from "@/lib/exam-structure-server";
+import type { ProgressResult } from "@/lib/levels-series";
+import { saveExamTags } from "@/lib/topics-server";
 import { requireStaff } from "@/lib/staff-gate";
 import { createClient } from "@/lib/supabase/server";
 
@@ -24,11 +26,14 @@ export async function saveTeacherExamAction(raw: Record<string, string>): Promis
   const { data, error } = await callSaveExam(supabase, parsed.value, 0);
   const out = readRpc(data, error, "save_exam");
   const rulesProblem = out.ok ? await saveHomeRules(supabase, out.id, parsed.value) : null;
+  // A teacher can set these only on a draft of their own subject; if the database refuses, the person is told why.
+  const levelProblem = out.ok ? await saveLevelSeries(supabase, out.id, parsed.value.level, parsed.value.series) : null;
   revalidatePath("/teacher/exams");
   revalidatePath("/admin/exams");
   if (!out.ok) return out;
   // The draft is saved, so this is a success with a warning: the form closes and cannot save a second copy.
-  if (rulesProblem) return { ok: true, message: rulesProblem, id: out.id };
+  const problems = [rulesProblem, levelProblem].filter(Boolean).join(" ");
+  if (problems) return { ok: true, message: problems, id: out.id };
   return {
     ok: true,
     message: parsed.value.id ? "Draft saved." : "Draft created. An admin will set the price and publish it.",
@@ -60,4 +65,10 @@ export async function teacherMarkSchemeStoredAction(examId: string, fileId: stri
 export async function teacherMarkSchemeRemoveAction(examId: string, fileId: string, reason: string): Promise<StructureResult> {
   await requireStaff(["teacher"]);
   return removeMarkSchemeFile(examId, fileId, reason);
+}
+
+/** A teacher of the exam's subject saves the topics of its questions (the changed ones). Allowed at any time. */
+export async function saveTeacherTagsAction(examId: string, tags: { question_id: string; topic_ids: string[] }[]): Promise<ProgressResult> {
+  await requireStaff(["teacher"]);
+  return saveExamTags(examId, tags);
 }

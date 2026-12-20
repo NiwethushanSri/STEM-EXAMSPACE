@@ -6,14 +6,23 @@ import { DownloadLog } from "@/components/papers/DownloadLog";
 import { PaperPanel } from "@/components/papers/PaperPanel";
 import { PrintPanel } from "@/components/papers/PrintPanel";
 import { ReleasePanel } from "@/components/papers/ReleasePanel";
+import { LevelSeriesBox } from "@/components/progress/LevelSeriesFields";
 import { ScanBatches } from "@/components/scripts/ScanBatches";
 import { loadExamAdmin, loadExamMarking, loadScanBatches } from "@/lib/exam-admin";
+import { loadExamLevelSeries, loadSeries } from "@/lib/levels-series-server";
 import { missingPaperWarning } from "@/lib/print-pack";
 import { formatLondon } from "@/lib/money";
+import { setLevelSeriesAction } from "./actions";
 
 async function Body({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [v, scans, marking] = await Promise.all([loadExamAdmin(id), loadScanBatches(id), loadExamMarking(id)]);
+  const [v, scans, marking, levelSeries, seriesList] = await Promise.all([
+    loadExamAdmin(id),
+    loadScanBatches(id),
+    loadExamMarking(id),
+    loadExamLevelSeries(id),
+    loadSeries(),
+  ]);
   const now = new Date();
   const nowMs = now.getTime();
   const current = v.papers.find((p) => p.kind === "paper" && p.current) ?? null;
@@ -59,6 +68,14 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
         </div>
       )}
 
+      <LevelSeriesBox
+        key={`${levelSeries.level ?? ""}|${levelSeries.seriesId ?? ""}`}
+        examId={v.exam.id}
+        level={levelSeries.level}
+        seriesId={levelSeries.seriesId}
+        seriesOptions={seriesList.series}
+        save={setLevelSeriesAction}
+      />
       <PaperPanel examId={v.exam.id} papers={v.papers} currentHasCopies={v.currentHasCopies} layout={v.layout} locked={locked} />
       <ReleasePanel
         examId={v.exam.id}
