@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Suspense } from "react";
 import { jakarta } from "@/components/home/fonts";
 import { DevToolsGuard } from "@/components/DevToolsGuard";
+import { Snowfall } from "@/components/Snowfall";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -32,6 +34,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col">
         <DevToolsGuard />
+        {/* The snow reads the page address, which pages built ahead of time don't have yet; this lets it load after them. */}
+        <Suspense fallback={null}>
+          <Snowfall />
+        </Suspense>
         {children}
       </body>
     </html>
